@@ -12,7 +12,11 @@
   #hud .k{font-size:12px;color:#8e97c9;margin-top:10px;letter-spacing:.08em}
   #hud .k:first-child{margin-top:0}
   #hud .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
-  #next{display:block;margin-top:6px;background:rgba(0,0,0,.25);border-radius:8px;width:100px;height:100px}
+  #next,#hold{display:block;margin-top:6px;background:rgba(0,0,0,.25);border-radius:8px;width:100px;height:100px}
+  #fz{margin-top:8px;font-size:12px;color:#7fe3ff;min-height:16px}
+  #toast{position:fixed;left:0;right:0;top:12%;text-align:center;font-size:34px;font-weight:800;letter-spacing:.06em;pointer-events:none;opacity:0;text-shadow:0 0 22px #8f9cff;z-index:3}
+  #toast.show{animation:tst 1.4s ease-out}
+  @keyframes tst{0%{opacity:0;transform:translateY(16px) scale(.8)}15%{opacity:1;transform:none scale(1.05)}70%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
   #help{margin-top:12px;font-size:11px;line-height:1.7;color:#8e97c9}
   #help b{color:#cfd6ff;font-weight:600}
   #msg{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(5,6,16,.62);text-align:center;z-index:5}
@@ -33,11 +37,14 @@
   <div class="k">消行</div><div class="v" id="lines">0</div>
   <div class="k">最高分</div><div class="v" id="best">0</div>
   <div class="k">下一个</div><canvas id="next" width="100" height="100"></canvas>
-  <div id="help"><b>←/→</b> 移动<br><b>↑ / X</b> 顺时针旋转<br><b>Z</b> 逆时针旋转<br><b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>P</b> 暂停</div>
+  <div class="k">暂存 (C)</div><canvas id="hold" width="100" height="100"></canvas>
+  <div id="fz"></div>
+  <div id="help"><b>←/→</b> 移动<br><b>↑ / X</b> 顺时针旋转<br><b>Z</b> 逆时针旋转<br><b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C / Shift</b> 暂存<br><b>P</b> 暂停　<b>M</b> 静音<br><b>T</b> 切换主题<br><span style='color:#ffb36b'>💣爆炸 ⚡激光 ❄减速</span><br>带发光格的方块落地时触发特效</div>
 </div>
+<div id="toast"></div>
 <div id="msg"><h1 id="mt">俄罗斯方块</h1><p id="ms">按 空格 或点击按钮开始</p><button id="mb">开始游戏</button></div>
 <div id="pad">
-  <button data-a="left">◀</button><button data-a="rot">⟳</button><button data-a="down">▼</button><button data-a="right">▶</button><button data-a="drop">⤓</button>
+  <button data-a="hold">⇄</button><button data-a="left">◀</button><button data-a="rot">⟳</button><button data-a="down">▼</button><button data-a="right">▶</button><button data-a="drop">⤓</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -71,6 +78,9 @@ const world=new THREE.Group();scene.add(world);
 const OX=-(COLS-1)/2, OY=-(ROWS-1)/2;
 const px=x=>x+OX, py=y=>y+OY;
 
+const gridMat=new THREE.LineBasicMaterial({color:0x252b55});
+const frameMat=new THREE.MeshStandardMaterial({color:0x1b2150,metalness:.3,roughness:.6});
+const edgeMat=new THREE.LineBasicMaterial({color:0x7f8cff});
 // board backdrop, grid lines, frame
 const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshBasicMaterial({color:0x10142b}));
 back.position.z=-0.55;world.add(back);
@@ -79,10 +89,10 @@ back.position.z=-0.55;world.add(back);
   for(let x=0;x<=COLS;x++)pts.push(x-COLS/2,-ROWS/2,-0.5,x-COLS/2,ROWS/2,-0.5);
   for(let y=0;y<=ROWS;y++)pts.push(-COLS/2,y-ROWS/2,-0.5,COLS/2,y-ROWS/2,-0.5);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-  world.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x252b55})));
-  const f=new THREE.Mesh(new THREE.BoxGeometry(COLS+0.5,ROWS+0.5,0.6),new THREE.MeshStandardMaterial({color:0x1b2150,metalness:.3,roughness:.6}));
+  world.add(new THREE.LineSegments(g,gridMat));
+  const f=new THREE.Mesh(new THREE.BoxGeometry(COLS+0.5,ROWS+0.5,0.6),frameMat);
   f.position.z=-0.9;world.add(f);
-  const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(COLS+0.1,ROWS+0.1,1.1)),new THREE.LineBasicMaterial({color:0x7f8cff}));
+  const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(COLS+0.1,ROWS+0.1,1.1)),edgeMat);
   edge.position.z=-0.05;world.add(edge);
 }
 // floating particles
@@ -97,6 +107,11 @@ const stars=(()=>{
 const cubeGeo=new THREE.BoxGeometry(0.93,0.93,0.93);
 const mats={};
 KEYS.forEach(k=>{mats[k]=new THREE.MeshStandardMaterial({color:SHAPES[k].c,emissive:SHAPES[k].c,emissiveIntensity:.28,metalness:.25,roughness:.35})});
+const PW={
+  bomb:new THREE.MeshStandardMaterial({color:0x2a0a05,emissive:0xff3300,emissiveIntensity:1}),
+  laser:new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffee55,emissiveIntensity:1}),
+  ice:new THREE.MeshStandardMaterial({color:0xcff7ff,emissive:0x55ddff,emissiveIntensity:.8,transparent:true,opacity:.85})
+};
 const flashMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.9});
 const ghostMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.14});
 const ghostEdgeGeo=new THREE.EdgesGeometry(cubeGeo);
@@ -116,10 +131,10 @@ for(let i=0;i<4;i++){
 // particles for line clears
 const bursts=[];
 const burstGeo=new THREE.BoxGeometry(.25,.25,.25);
-function burst(y){
-  for(let x=0;x<COLS;x++){
-    const key=grid[y][x];
-    for(let i=0;i<2;i++){
+function burst(y){for(let x=0;x<COLS;x++)burstCell(x,y,grid[y][x])}
+function burstCell(x,y,key){
+  {
+    for(let i=0;i<3;i++){
       const m=new THREE.Mesh(burstGeo,key?mats[key]:flashMat);
       m.position.set(px(x),py(y),0);
       world.add(m);
@@ -141,7 +156,7 @@ function resize(){
 addEventListener('resize',resize);resize();
 
 /* ---------- game state ---------- */
-let grid,cur,nextKey,bag,score,level,lines,best=0,state='ready',dropTimer,clearing=null,lockDelay=0;
+let holdKey=null,canHold=true,combo=0,freezeT=0,shake=0,grid,cur,nextKey,bag,score,level,lines,best=0,state='ready',dropTimer,clearing=null,lockDelay=0;
 try{best=+localStorage.getItem('tetris3d_best')||0}catch(e){}
 const $=id=>document.getElementById(id);
 
@@ -158,27 +173,31 @@ function collide(m,x,y){const n=m.length;
 function cellsOf(m,x,y){const n=m.length,o=[];
   for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])o.push([x+c,y+(n-1-r)]);return o}
 
-function spawn(){
-  const key=nextKey||takeKey();nextKey=takeKey();
+function spawn(forceKey){
+  let key;
+  if(forceKey)key=forceKey;else{key=nextKey||takeKey();nextKey=takeKey()}
   const m=SHAPES[key].m.map(r=>r.slice());
-  cur={key,m,x:Math.floor((COLS-m.length)/2),y:ROWS-m.length};
+  cur={key,m,pw:null,x:Math.floor((COLS-m.length)/2),y:ROWS-m.length};
+  if(!forceKey&&Math.random()<0.14)cur.pw={i:Math.floor(Math.random()*4),t:['bomb','laser','ice'][Math.floor(Math.random()*3)]};
+  canHold=true;
   if(key==='I')cur.y=ROWS-3;
-  drawNext();
+  drawPiece('next',nextKey);
   if(collide(cur.m,cur.x,cur.y)){gameOver();return}
   lockDelay=0;
 }
 function reset(){
   grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
-  score=0;level=1;lines=0;bag=null;nextKey=null;clearing=null;dropTimer=0;
+  score=0;level=1;lines=0;bag=null;nextKey=null;clearing=null;dropTimer=0;holdKey=null;combo=0;freezeT=0;
+  $('hold').getContext('2d').clearRect(0,0,100,100);
   updateHud();spawn();
 }
-function interval(){return Math.max(70,800*Math.pow(0.82,level-1))}
+function interval(){return Math.max(70,800*Math.pow(0.82,level-1))*(freezeT>0?2.5:1)}
 function updateHud(){
   $('score').textContent=score;$('level').textContent=level;$('lines').textContent=lines;$('best').textContent=best;
 }
-function drawNext(){
-  const c=$('next'),g=c.getContext('2d');g.clearRect(0,0,100,100);
-  const s=SHAPES[nextKey],m=s.m;let minR=9,maxR=-1,minC=9,maxC=-1;
+function drawPiece(id,key){
+  const c=$(id),g=c.getContext('2d');g.clearRect(0,0,100,100);
+  const s=SHAPES[key],m=s.m;let minR=9,maxR=-1,minC=9,maxC=-1;
   m.forEach((row,r)=>row.forEach((v,cc)=>{if(v){minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,cc);maxC=Math.max(maxC,cc)}}));
   const w=maxC-minC+1,h=maxR-minR+1,u=20,ox=(100-w*u)/2,oy=(100-h*u)/2;
   g.fillStyle='#'+s.c.toString(16).padStart(6,'0');
@@ -188,13 +207,13 @@ function drawNext(){
   }}));
 }
 
-function move(dx){if(state!=='play'||clearing)return;if(!collide(cur.m,cur.x+dx,cur.y)){cur.x+=dx;lockDelay=0}}
+function move(dx){if(state!=='play'||clearing)return;if(!collide(cur.m,cur.x+dx,cur.y)){cur.x+=dx;lockDelay=0;sfx('move')}}
 function turn(dir){
   if(state!=='play'||clearing||cur.key==='O')return;
   const r=rotate(cur.m,dir);
   const kicks=[[0,0],[-1,0],[1,0],[0,1],[-2,0],[2,0],[-1,1],[1,1],[0,-1]];
   for(const [kx,ky] of kicks){
-    if(!collide(r,cur.x+kx,cur.y+ky)){cur.m=r;cur.x+=kx;cur.y+=ky;lockDelay=0;return}
+    if(!collide(r,cur.x+kx,cur.y+ky)){cur.m=r;cur.x+=kx;cur.y+=ky;lockDelay=0;sfx('rot');return}
   }
 }
 function softDrop(){
@@ -205,23 +224,59 @@ function softDrop(){
 function ghostY(){let y=cur.y;while(!collide(cur.m,cur.x,y-1))y--;return y}
 function hardDrop(){
   if(state!=='play'||clearing)return;
-  const gy=ghostY();score+=(cur.y-gy)*2;cur.y=gy;lock();
+  const gy=ghostY();score+=(cur.y-gy)*2;cur.y=gy;shake=.35;sfx('drop');lock();
+}
+function hold(){
+  if(state!=='play'||clearing||!canHold)return;
+  const k=cur.key,hk=holdKey;holdKey=k;
+  spawn(hk||undefined);
+  canHold=false;drawPiece('hold',holdKey);sfx('hold');
+}
+function collapse(c){const col=[];for(let y=0;y<ROWS;y++)if(grid[y][c])col.push(grid[y][c]);for(let y=0;y<ROWS;y++)grid[y][c]=col[y]||null}
+function applyPower(t,x,y){
+  let n=0;
+  if(t==='bomb'){
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      if(Math.abs(dx)+Math.abs(dy)>3)continue;
+      const gx=x+dx,gy=y+dy;
+      if(gx>=0&&gx<COLS&&gy>=0&&gy<ROWS&&grid[gy][gx]){burstCell(gx,gy,grid[gy][gx]);grid[gy][gx]=null;n++}
+    }
+    for(let c=x-2;c<=x+2;c++)if(c>=0&&c<COLS)collapse(c);
+    toast('💣 爆炸!');sfx('bomb');shake=.8;
+  }else if(t==='laser'){
+    for(let gy=0;gy<ROWS;gy++)if(grid[gy][x]){burstCell(x,gy,grid[gy][x]);grid[gy][x]=null;n++}
+    toast('⚡ 激光!');sfx('laser');shake=.5;
+  }else{freezeT=8;toast('❄ 时间减速 8 秒');sfx('ice')}
+  return n*20;
 }
 function lock(){
-  for(const [x,y] of cellsOf(cur.m,cur.x,cur.y)){
+  const cs=cellsOf(cur.m,cur.x,cur.y);
+  for(const [x,y] of cs){
     if(y>=ROWS){gameOver();return}
     grid[y][x]=cur.key;
   }
+  const pw=cur.pw;let extra=0;
+  sfx('lock');shake=Math.max(shake,.12);
+  if(pw){const [wx,wy]=cs[pw.i];extra=applyPower(pw.t,wx,wy)}
   const full=[];
   for(let y=0;y<ROWS;y++)if(grid[y].every(v=>v))full.push(y);
   cur=null;
   if(full.length){
+    combo++;
     full.forEach(burst);
     clearing={rows:full,t:0};
-    const pts=[0,100,300,500,800][full.length]*level;
-    score+=pts;lines+=full.length;
+    const oldLv=level;
+    score+=[0,100,300,500,800][full.length]*level+(combo>1?(combo-1)*50*level:0)+extra;
+    lines+=full.length;
     level=Math.floor(lines/10)+1;
-  }else spawn();
+    shake=Math.max(shake,.2+full.length*.12);
+    sfx('clear',full.length);
+    toast((full.length===4?'TETRIS!':['','','双消','三消'][full.length]||'')+(combo>1?' COMBO ×'+combo:'')+(level>oldLv?'  ⬆ 等级 '+level:'')||'+');
+  }else{
+    combo=0;
+    score+=extra;
+    spawn();
+  }
   saveBest();updateHud();
 }
 function finishClear(){
@@ -234,7 +289,7 @@ function saveBest(){
   if(score>best){best=score;try{localStorage.setItem('tetris3d_best',best)}catch(e){}}
 }
 function gameOver(){
-  state='over';cur=null;saveBest();updateHud();
+  state='over';cur=null;saveBest();updateHud();sfx('over');
   showMsg('游戏结束','得分 '+score+(score>=best&&score>0?'　🏆 新纪录':'')+'\n按 空格 重新开始','再来一局');
 }
 function showMsg(t,p,b){
@@ -251,6 +306,48 @@ function togglePause(){
 }
 $('mb').addEventListener('click',start);
 
+/* ---------- toast / sound / themes ---------- */
+function toast(t){const e=$('toast');e.textContent=t;e.classList.remove('show');void e.offsetWidth;e.classList.add('show')}
+let AC=null,muted=false;
+function sfx(k,n){
+  if(muted)return;
+  try{
+    if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended')AC.resume();
+    const tone=(f,d,type,v,f2,delay)=>{
+      const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+(delay||0);
+      o.type=type||'square';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+      g.gain.setValueAtTime(v||.05,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+      o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);
+    };
+    switch(k){
+      case 'move':tone(220,.04,'square',.015);break;
+      case 'rot':tone(440,.05,'square',.025);break;
+      case 'lock':tone(120,.09,'triangle',.08,60);break;
+      case 'drop':tone(180,.12,'sawtooth',.05,50);break;
+      case 'hold':tone(330,.08,'triangle',.05,520);break;
+      case 'clear':for(let i=0;i<(n===4?6:2+n);i++)tone(440*Math.pow(1.26,i),.14,'square',.04,null,i*.07);break;
+      case 'bomb':tone(160,.5,'sawtooth',.12,30);break;
+      case 'laser':tone(1400,.35,'sawtooth',.05,200);break;
+      case 'ice':tone(900,.4,'sine',.07,1500);break;
+      case 'over':tone(300,.9,'sawtooth',.08,40);break;
+    }
+  }catch(e){}
+}
+const THEMES=[
+  {bg:0x0b0d1a,back:0x10142b,line:0x252b55,frame:0x1b2150,edge:0x7f8cff,pl:0x7f8cff,css:'#0b0d1a'},
+  {bg:0x1a0b14,back:0x2b1020,line:0x55253a,frame:0x50201f,edge:0xff8a5f,pl:0xff7a59,css:'#1a0b14'},
+  {bg:0x06161a,back:0x0b2a2e,line:0x1f5559,frame:0x14474a,edge:0x5ff0d0,pl:0x4fe3c1,css:'#06161a'},
+  {bg:0x000000,back:0x07070a,line:0x1c1c24,frame:0x111116,edge:0xaaaaaa,pl:0xffffff,css:'#000'}
+];
+let themeIdx=0;
+function applyTheme(i){
+  const t=THEMES[i];
+  scene.background.setHex(t.bg);scene.fog.color.setHex(t.bg);back.material.color.setHex(t.back);
+  gridMat.color.setHex(t.line);frameMat.color.setHex(t.frame);edgeMat.color.setHex(t.edge);pl.color.setHex(t.pl);
+  document.body.style.background=t.css;
+}
+
 /* ---------- input ---------- */
 addEventListener('keydown',e=>{
   const k=e.key;
@@ -266,6 +363,9 @@ addEventListener('keydown',e=>{
     case 'ArrowDown':case 's':case 'S':if(softDrop())score+=1,updateHud();break;
     case 'ArrowUp':case 'x':case 'X':case 'w':case 'W':if(!e.repeat)turn(1);break;
     case 'z':case 'Z':if(!e.repeat)turn(-1);break;
+    case 'c':case 'C':case 'Shift':if(!e.repeat)hold();break;
+    case 't':case 'T':if(!e.repeat){themeIdx=(themeIdx+1)%THEMES.length;applyTheme(themeIdx)}break;
+    case 'm':case 'M':if(!e.repeat){muted=!muted;toast(muted?'🔇 静音':'🔊 声音开')}break;
   }
 });
 // touch pad with auto-repeat for move/down
@@ -273,7 +373,7 @@ document.querySelectorAll('#pad button').forEach(b=>{
   const act=()=>{const a=b.dataset.a;
     if(state!=='play')return;
     if(a==='left')move(-1);else if(a==='right')move(1);else if(a==='down'){if(softDrop())score++,updateHud()}
-    else if(a==='rot')turn(1);else if(a==='drop')hardDrop()};
+    else if(a==='rot')turn(1);else if(a==='hold')hold();else if(a==='drop')hardDrop()};
   let iv=null,to=null;
   const stop=()=>{clearTimeout(to);clearInterval(iv);iv=to=null};
   b.addEventListener('pointerdown',e=>{e.preventDefault();act();
@@ -295,11 +395,14 @@ function sync(t){
       }
     }else m.visible=false;
   }
+  PW.bomb.emissiveIntensity=.6+.6*Math.sin(t/110);PW.laser.emissiveIntensity=.7+.5*Math.sin(t/90);
   // current + ghost
   if(cur&&state!=='ready'){
     const cs=cellsOf(cur.m,cur.x,cur.y),gy=ghostY(),gs=cellsOf(cur.m,cur.x,gy);
     for(let i=0;i<4;i++){
-      const [x,y]=cs[i];curMesh[i].visible=y<ROWS;curMesh[i].material=mats[cur.key];curMesh[i].position.set(px(x),py(y),0);
+      const [x,y]=cs[i],isPw=cur.pw&&cur.pw.i===i;
+      curMesh[i].visible=y<ROWS;curMesh[i].material=isPw?PW[cur.pw.t]:mats[cur.key];curMesh[i].position.set(px(x),py(y),0);
+      curMesh[i].scale.setScalar(isPw?1.08+.07*Math.sin(t/110):1);
       const [gx,gyy]=gs[i];ghostMesh[i].visible=gy!==cur.y;ghostMesh[i].position.set(px(gx),py(gyy),0);
     }
   }else{curMesh.forEach(m=>m.visible=false);ghostMesh.forEach(m=>m.visible=false)}
@@ -309,6 +412,7 @@ let last=performance.now();
 function frame(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   if(state==='play'){
+    if(freezeT>0){freezeT=Math.max(0,freezeT-dt)}
     if(clearing){clearing.t+=dt;if(clearing.t>=0.4)finishClear()}
     else if(cur){
       dropTimer+=dt*1000;
@@ -329,8 +433,10 @@ function frame(now){
     if(b.life<=0){world.remove(b.m);bursts.splice(i,1)}
   }
   sync(now);
+  $('fz').textContent=freezeT>0?'❄ 减速 '+freezeT.toFixed(1)+'s':'';
   const s=now/1000;
-  camera.position.set(Math.sin(s*.35)*1.6,-3.2+camera.userData.shift,camera.userData.z);
+  shake*=Math.pow(0.0005,dt);
+  camera.position.set(Math.sin(s*.35)*1.6+(Math.random()-.5)*shake,-3.2+camera.userData.shift+(Math.random()-.5)*shake,camera.userData.z);
   camera.lookAt(0,camera.userData.shift*0.4,0);
   stars.rotation.z=Math.sin(s*.05)*.1;
   renderer.render(scene,camera);
