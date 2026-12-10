@@ -109,11 +109,11 @@ const woodTex=canvasTex(512,128,(g,w,h)=>{
   const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#8c5b30');gr.addColorStop(.5,'#9d6c3a');gr.addColorStop(1,'#7b4b25');g.fillStyle=gr;g.fillRect(0,0,w,h);
   for(let k=0;k<80;k++){const y=Math.random()*h;g.strokeStyle='rgba('+(40+Math.random()*30|0)+',22,8,'+(.08+Math.random()*.2)+')';g.lineWidth=.6+Math.random()*1.8;g.beginPath();g.moveTo(0,y);for(let x=0;x<=w;x+=32)g.lineTo(x,y+Math.sin(x*.02+k)*2.5);g.stroke()}
 });
-const frameMat=new THREE.MeshPhysicalMaterial({map:woodTex,color:0xffffff,roughness:.5,clearcoat:.35,clearcoatRoughness:.4});
+const frameMat=new THREE.MeshPhysicalMaterial({map:woodTex,color:0xffffff,roughness:.75});
 const edgeMat=new THREE.MeshStandardMaterial({color:lin(0xd9b25c),metalness:1,roughness:.26});
 const floorTex=canvasTex(64,64,(g)=>{g.fillStyle='#fff';g.fillRect(0,0,64,64);g.fillStyle='#d4d4d8';g.fillRect(0,0,32,32);g.fillRect(32,32,32,32)});
 floorTex.wrapS=floorTex.wrapT=THREE.RepeatWrapping;floorTex.repeat.set(COLS/2,ROWS/2);
-const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshStandardMaterial({color:lin(0x2a2d3a),map:floorTex,roughness:.32,metalness:.2}));
+const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshStandardMaterial({color:lin(0x2a2d3a),map:floorTex,roughness:.7,metalness:0}));
 back.position.z=-0.55;back.receiveShadow=true;world.add(back);
 {
   const T=.4,bar=(w,h,x,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,.9),frameMat);m.position.set(x,y,-.1);m.castShadow=true;m.receiveShadow=true;world.add(m)};
@@ -163,19 +163,19 @@ const kiwiTex=canvasTex(256,256,(g,w,h)=>{
   for(let k=0;k<26;k++){const a=k/26*Math.PI*2+.1,r=58+(k%2)*10;g.fillStyle='#1b1710';g.beginPath();g.ellipse(128+Math.cos(a)*r,128+Math.sin(a)*r,3.4,7,a+Math.PI/2,0,7);g.fill();g.fillStyle='rgba(255,255,255,.45)';g.beginPath();g.arc(128+Math.cos(a)*r-1,128+Math.sin(a)*r-2,1,0,7);g.fill()}});
 const hairBump=dots(128,128,1400,1.4,'#3a3a3a');hairBump.wrapS=hairBump.wrapT=THREE.RepeatWrapping;
 const T={
-  leaf:new THREE.MeshPhysicalMaterial({color:lin(0x3f8f2f),roughness:.55,clearcoat:.1,side:THREE.DoubleSide}),
-  stem:new THREE.MeshStandardMaterial({color:lin(0x5a3a20),roughness:.85}),
-  dblue:new THREE.MeshStandardMaterial({color:lin(0x1d2f66),roughness:.6}),
+  leaf:new THREE.MeshPhysicalMaterial({color:lin(0x3f8f2f),roughness:.92,side:THREE.DoubleSide}),
+  stem:new THREE.MeshStandardMaterial({color:lin(0x5a3a20),roughness:.92}),
+  dblue:new THREE.MeshStandardMaterial({color:lin(0x1d2f66),roughness:.92}),
   peel:new THREE.MeshStandardMaterial({color:lin(0x7a5a30),roughness:1,bumpMap:hairBump,bumpScale:.8}),
-  apple:new THREE.MeshPhysicalMaterial({map:appleTex,roughness:.5,clearcoat:.3,clearcoatRoughness:.4}),
-  lemon:new THREE.MeshPhysicalMaterial({color:lin(0xffc800),roughness:.58,clearcoat:.12,clearcoatRoughness:.4,bumpMap:dots(256,128,1500,1.1,'#6a6a6a'),bumpScale:.25}),
-  orange:new THREE.MeshPhysicalMaterial({map:orangeTex,roughness:.64,clearcoat:.1,clearcoatRoughness:.4,bumpMap:dots(256,128,1800,1.2,'#666'),bumpScale:.3}),
-  berry:new THREE.MeshPhysicalMaterial({map:berryTex,bumpMap:berryBump,bumpScale:.9,roughness:.52,clearcoat:.22,clearcoatRoughness:.35}),
-  grape:new THREE.MeshPhysicalMaterial({color:lin(0x5a2a8a),roughness:.38,clearcoat:.35,clearcoatRoughness:.3,sheen:new THREE.Color(0x9a80c0)}),
-  blue:new THREE.MeshPhysicalMaterial({color:lin(0x2a438a),roughness:.55,clearcoat:.12,clearcoatRoughness:.4,sheen:new THREE.Color(0x4a5aa0)}),
-  kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.5,clearcoat:.2,clearcoatRoughness:.35})
+  apple:new THREE.MeshPhysicalMaterial({map:appleTex,roughness:.92,}),
+  lemon:new THREE.MeshPhysicalMaterial({color:lin(0xffc800),roughness:.92,bumpMap:dots(256,128,1500,1.1,'#6a6a6a'),bumpScale:.1}),
+  orange:new THREE.MeshPhysicalMaterial({map:orangeTex,roughness:.92,bumpMap:dots(256,128,1800,1.2,'#666'),bumpScale:.12}),
+  berry:new THREE.MeshPhysicalMaterial({map:berryTex,bumpMap:berryBump,bumpScale:.9,roughness:.92,}),
+  grape:new THREE.MeshPhysicalMaterial({color:lin(0x5a2a8a),roughness:.92,sheen:new THREE.Color(0x303848)}),
+  blue:new THREE.MeshPhysicalMaterial({color:lin(0x2a438a),roughness:.92,sheen:new THREE.Color(0x303848)}),
+  kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.92,})
 };
-Object.values(T).forEach(m=>{m.envMapIntensity=.6});
+Object.values(T).forEach(m=>{m.envMapIntensity=.45});
 // 叶片:尖椭圆
 const leafGeo=(()=>{const sh=new THREE.Shape();sh.moveTo(0,0);sh.quadraticCurveTo(.16,.12,0,.36);sh.quadraticCurveTo(-.16,.12,0,0);return new THREE.ShapeGeometry(sh,10)})();
 function part(geo,mat,x,y,z,sx,sy,sz,rz){
@@ -490,11 +490,11 @@ function sfx(k,n){
   }catch(e){}
 }
 const THEMES=[
-  {name:'摄影棚',bg:'radial-gradient(circle at 50% 30%,#3a3f4f 0,#1a1c25 60%,#0c0d12 100%)',floor:0x2a2d3a,rough:.32,frame:0xffffff,key:1.25,pl:0xa9bcff,
+  {name:'摄影棚',bg:'radial-gradient(circle at 50% 30%,#3a3f4f 0,#1a1c25 60%,#0c0d12 100%)',floor:0x2a2d3a,rough:.7,frame:0xffffff,key:1.25,pl:0xa9bcff,
    v:{'--fg':'#f1ede6','--sub':'#a9a39a','--panel':'rgba(22,24,30,.62)','--bd':'rgba(255,255,255,.14)','--tile':'rgba(0,0,0,.35)','--overlay':'rgba(8,9,12,.62)'}},
-  {name:'暖木桌',bg:'radial-gradient(circle at 50% 28%,#9a7452 0,#54392a 62%,#24170f 100%)',floor:0x3a281c,rough:.4,frame:0xe6c8a0,key:1.4,pl:0xffc890,
+  {name:'暖木桌',bg:'radial-gradient(circle at 50% 28%,#9a7452 0,#54392a 62%,#24170f 100%)',floor:0x3a281c,rough:.75,frame:0xe6c8a0,key:1.4,pl:0xffc890,
    v:{'--fg':'#fbf1e2','--sub':'#cdb698','--panel':'rgba(40,26,16,.6)','--bd':'rgba(255,230,190,.2)','--tile':'rgba(0,0,0,.3)','--overlay':'rgba(24,14,8,.6)'}},
-  {name:'大理石',bg:'radial-gradient(circle at 50% 28%,#fbfbfd 0,#d3d7de 62%,#9aa1ae 100%)',floor:0xcfd3dc,rough:.18,frame:0xf2e2cc,key:1.1,pl:0xffffff,
+  {name:'大理石',bg:'radial-gradient(circle at 50% 28%,#fbfbfd 0,#d3d7de 62%,#9aa1ae 100%)',floor:0xcfd3dc,rough:.6,frame:0xf2e2cc,key:1.1,pl:0xffffff,
    v:{'--fg':'#22252d','--sub':'#5d6370','--panel':'rgba(255,255,255,.6)','--bd':'rgba(0,0,0,.12)','--tile':'rgba(0,0,0,.08)','--overlay':'rgba(235,238,244,.6)'}}
 ];
 let themeIdx=0;
