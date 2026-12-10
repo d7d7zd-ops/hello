@@ -141,89 +141,104 @@ for(let i=1;i<FRUITS.length;i++)bodyMats[i]=new THREE.MeshStandardMaterial({colo
 const M={leaf:new THREE.MeshStandardMaterial({color:0x58c94a,roughness:.5}),stem:new THREE.MeshStandardMaterial({color:0x7b4a2a,roughness:.7}),
   seed:new THREE.MeshStandardMaterial({color:0xffe9a0,roughness:.5}),dblue:new THREE.MeshStandardMaterial({color:0x2d4ea8,roughness:.5}),
   peel:new THREE.MeshStandardMaterial({color:0x8a6038,roughness:.7}),lemon:new THREE.MeshStandardMaterial({color:0xe8b800,roughness:.5})};
-// 脸:一张带透明度的贴图,只用一个面片,省资源
-function faceTex(happy){
-  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
-  g.fillStyle='rgba(255,105,140,.55)';
-  g.beginPath();g.ellipse(24,80,13,8,0,0,7);g.fill();g.beginPath();g.ellipse(104,80,13,8,0,0,7);g.fill();
-  g.strokeStyle=g.fillStyle='#3a2330';g.lineCap='round';
-  if(!happy){
-    g.beginPath();g.ellipse(42,56,8,11,0,0,7);g.fill();g.beginPath();g.ellipse(86,56,8,11,0,0,7);g.fill();
-    g.fillStyle='#fff';g.beginPath();g.arc(45,51,3.4,0,7);g.fill();g.beginPath();g.arc(89,51,3.4,0,7);g.fill();
-    g.strokeStyle='#3a2330';g.lineWidth=4;g.beginPath();g.arc(64,72,10,.15*Math.PI,.85*Math.PI);g.stroke();
-  }else{
-    g.lineWidth=5;g.beginPath();g.arc(42,64,10,Math.PI,2*Math.PI);g.stroke();g.beginPath();g.arc(86,64,10,Math.PI,2*Math.PI);g.stroke();
-    g.fillStyle='#c2415b';g.beginPath();g.arc(64,74,12,0,Math.PI);g.fill();
-  }
-  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
-}
-const faceNormal=new THREE.MeshBasicMaterial({map:faceTex(false),transparent:true,depthWrite:false});
-const faceHappy=new THREE.MeshBasicMaterial({map:faceTex(true),transparent:true,depthWrite:false});
-const faceGeo=new THREE.PlaneGeometry(.74,.74);
-function part(geo,mat,x,y,z,sx,sy,sz,rz){
-  const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.z=rz||0;return m}
+// ---- 卡通明暗(三段)+ 描边 ----
+let nowT=0;
+const toonGrad=(()=>{const t=new THREE.DataTexture(new Uint8Array([105,160,215]),3,1,THREE.LuminanceFormat);t.minFilter=t.magFilter=THREE.NearestFilter;t.needsUpdate=true;return t})();
+const toon=o=>new THREE.MeshToonMaterial(Object.assign({gradientMap:toonGrad},o));
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t}
-const lathe=pts=>new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),30);
-const latheApple=lathe([[0,-.43],[.2,-.42],[.36,-.31],[.46,-.1],[.5,.12],[.45,.33],[.27,.42],[.1,.37],[0,.31]]);
-const latheLemon=lathe([[0,-.57],[.07,-.5],[.22,-.42],[.38,-.25],[.45,0],[.38,.25],[.22,.42],[.07,.5],[0,.57]]);
-const latheBerry=lathe([[0,-.5],[.09,-.47],[.24,-.37],[.38,-.17],[.47,.08],[.44,.28],[.3,.39],[0,.4]]);
-const orangeTex=canvasTex(256,128,(g,w,h)=>{g.fillStyle='#ffa233';g.fillRect(0,0,w,h);g.fillStyle='rgba(200,95,5,.5)';for(let k=0;k<320;k++){g.beginPath();g.arc(Math.random()*w,Math.random()*h,1.7,0,7);g.fill()}});
+const orangeTex=canvasTex(256,128,(g,w,h)=>{g.fillStyle='#ff8a1c';g.fillRect(0,0,w,h);g.fillStyle='rgba(190,70,0,.5)';for(let k=0;k<320;k++){g.beginPath();g.arc(Math.random()*w,Math.random()*h,1.7,0,7);g.fill()}});
 const berryTex=canvasTex(256,128,(g,w,h)=>{g.fillStyle='#ff3d5e';g.fillRect(0,0,w,h);g.fillStyle='#ffe58a';
   for(let r=0;r<7;r++)for(let c=0;c<12;c++){g.beginPath();g.ellipse((c+(r%2)*.5+.25)*w/12,(r+.5)*h/7,2.6,4.2,0,0,7);g.fill()}});
 const kiwiTex=canvasTex(256,256,(g,w,h)=>{
   const gr=g.createRadialGradient(128,128,10,128,128,128);gr.addColorStop(0,'#f6ffd0');gr.addColorStop(.28,'#b6e65a');gr.addColorStop(1,'#6cbf2a');
   g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#2b2b1a';
   for(let k=0;k<22;k++){const a=k/22*Math.PI*2,r=62+(k%2)*12;g.beginPath();g.ellipse(128+Math.cos(a)*r,128+Math.sin(a)*r,3.2,6.5,a+Math.PI/2,0,7);g.fill()}});
-const FM={
-  apple:new THREE.MeshStandardMaterial({color:0xf03a3a,roughness:.4,emissive:0xf03a3a,emissiveIntensity:.03}),
-  lemon:new THREE.MeshStandardMaterial({color:0xffe44a,roughness:.45,emissive:0xffe44a,emissiveIntensity:.03}),
-  orange:new THREE.MeshStandardMaterial({map:orangeTex,roughness:.55}),
-  berry:new THREE.MeshStandardMaterial({map:berryTex,roughness:.45}),
-  grape:new THREE.MeshStandardMaterial({color:0xa855f7,roughness:.35,emissive:0xa855f7,emissiveIntensity:.03}),
-  blue:new THREE.MeshStandardMaterial({color:0x3b6fe8,roughness:.35,emissive:0x3b6fe8,emissiveIntensity:.03}),
-  kiwiCap:new THREE.MeshStandardMaterial({map:kiwiTex,roughness:.5}),
-  gloss:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75})
+const T={
+  leaf:toon({color:0x4fcf4a}),stem:toon({color:0x7b4a2a}),seed:toon({color:0xffe9a0}),dblue:toon({color:0x2d4ea8}),peel:toon({color:0x8a6038}),
+  apple:toon({color:0xff4545}),lemon:toon({color:0xffe84d}),orange:toon({map:orangeTex}),berry:toon({map:berryTex}),
+  grape:toon({color:0xb25cff}),blue:toon({color:0x3f78f5}),kiwiCap:toon({map:kiwiTex}),
+  outline:new THREE.MeshBasicMaterial({color:0x6b2f5c,side:THREE.BackSide}),
+  gloss:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85})
 };
-const kiwiCylGeo=new THREE.CylinderGeometry(.47,.47,.34,36);
-const kiwiRimGeo=new THREE.TorusGeometry(.47,.045,10,36);
-const coneGeo=new THREE.ConeGeometry(.045,.12,6);
-const ringGeo=new THREE.TorusGeometry(.1,.032,8,14);
-function buildFruit(i){
-  const g=new THREE.Group();
-  const leaf=(x,y,r,sc)=>part(leafGeo,M.leaf,x,y,0,.15*(sc||1),.06*(sc||1),.09*(sc||1),r);
-  const gloss=(x,y,z,s)=>part(leafGeo,FM.gloss,x,y,z,.07*s,.04*s,.025*s,.6);
-  const mesh=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);return m};
-  let fy=0,fz=.47,fs=1;
-  if(i===1){ // 苹果:凹顶心形 + 茎 + 大叶
-    g.add(new THREE.Mesh(latheApple,FM.apple));
-    g.add(part(stemGeo,M.stem,.0,.42,0,1,1.1,1,-.25));g.add(leaf(.17,.45,.45,1.7));
-    g.add(gloss(-.28,.2,.34,1));fz=.52;fy=-.02;
-  }else if(i===2){ // 柠檬:躺着的尖头椭圆
-    const b=new THREE.Mesh(latheLemon,FM.lemon);b.rotation.z=1.2;g.add(b);
-    g.add(part(leafGeo,M.lemon,-.54,.2,0,.07,.07,.07));g.add(part(leafGeo,M.lemon,.54,-.2,0,.07,.07,.07));
-    g.add(leaf(-.05,.38,.35,1.3));g.add(gloss(-.2,.22,.36,1));fz=.46;fy=-.03;
-  }else if(i===3){ // 奇异果:圆形切片
-    const cyl=new THREE.Mesh(kiwiCylGeo,[M.peel,FM.kiwiCap,M.peel]);cyl.rotation.x=Math.PI/2;g.add(cyl);
-    g.add(mesh(kiwiRimGeo,M.peel,0,0,.17));fz=.2;fy=-.01;
-  }else if(i===4){ // 葡萄:一小串
-    g.add(part(sphereGeo,FM.grape,0,.1,0,.88,.88,.88));
-    g.add(part(sphereGeo,FM.grape,-.29,-.3,-.04,.44,.44,.44));g.add(part(sphereGeo,FM.grape,.29,-.3,-.04,.44,.44,.44));
-    g.add(part(sphereGeo,FM.grape,0,-.4,-.08,.38,.38,.38));
-    g.add(part(stemGeo,M.stem,0,.52,0,1,1,1,-.15));g.add(leaf(-.17,.53,-.45,1.5));
-    g.add(gloss(-.2,.3,.3,1));fy=.1;fz=.43;fs=.9;
-  }else if(i===5){ // 橙子:毛孔纹理 + 蒂
-    g.add(part(sphereGeo,FM.orange,0,0,0,1.03,.99,1.02));
-    g.add(part(leafGeo,M.leaf,0,.46,0,.1,.035,.1));g.add(leaf(.14,.47,.35,1.4));g.add(gloss(-.26,.22,.32,1));fz=.49;
-  }else if(i===6){ // 草莓:尖底 + 籽 + 叶冠
-    g.add(new THREE.Mesh(latheBerry,FM.berry));
-    g.add(leaf(0,.42,0,1.5));g.add(leaf(-.17,.4,.7,1.4));g.add(leaf(.17,.4,-.7,1.4));g.add(part(stemGeo,M.leaf,0,.47,0,1,.7,1,0));
-    g.add(gloss(-.25,.2,.33,1));fy=-.03;fz=.47;
-  }else{ // 蓝莓:偏小 + 五角花冠
-    g.add(part(sphereGeo,FM.blue,0,0,0,.88,.85,.86));
-    for(let k=0;k<5;k++){const a=k/5*Math.PI*2,c=mesh(coneGeo,M.dblue,Math.sin(a)*.1,.38,Math.cos(a)*.1);c.rotation.z=-Math.sin(a)*.8;c.rotation.x=Math.cos(a)*.8;g.add(c)}
-    g.add(gloss(-.2,.15,.32,.9));fy=-.02;fz=.42;fs=.85;
+// ---- 脸:大眼睛 + 腮红 + 不同嘴型 + 眨眼/开心 ----
+function faceTex(mouth,state){
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.lineCap='round';g.lineJoin='round';
+  g.fillStyle='rgba(255,90,130,.6)';
+  g.beginPath();g.ellipse(44,168,26,15,0,0,7);g.fill();g.beginPath();g.ellipse(212,168,26,15,0,0,7);g.fill();
+  const ink='#2a1620';g.fillStyle=g.strokeStyle=ink;
+  for(const ex of [84,172]){
+    if(state==='normal'){
+      g.fillStyle=ink;g.beginPath();g.ellipse(ex,112,17,23,0,0,7);g.fill();
+      g.fillStyle='#fff';g.beginPath();g.arc(ex+7,102,8,0,7);g.fill();g.beginPath();g.arc(ex-6,124,3.6,0,7);g.fill();
+    }else if(state==='blink'){
+      g.lineWidth=7;g.beginPath();g.arc(ex,106,14,.12*Math.PI,.88*Math.PI);g.stroke();
+    }else{ // happy ^ ^
+      g.lineWidth=9;g.beginPath();g.arc(ex,126,17,Math.PI*1.05,Math.PI*1.95);g.stroke();
+    }
   }
-  const face=new THREE.Mesh(faceGeo,faceNormal);face.position.set(0,fy,fz);face.scale.setScalar(fs);face.name='face';g.add(face);
+  g.fillStyle=g.strokeStyle=ink;
+  if(state==='happy'||mouth==='open'){
+    g.fillStyle='#7a1f3d';g.beginPath();g.arc(128,146,21,0,Math.PI);g.closePath();g.fill();
+    g.fillStyle='#ff7a9c';g.beginPath();g.ellipse(128,164,11,6,0,0,Math.PI);g.fill();
+  }else if(mouth==='cat'){
+    g.lineWidth=6;g.beginPath();g.arc(114,148,12,.05*Math.PI,.95*Math.PI);g.stroke();g.beginPath();g.arc(142,148,12,.05*Math.PI,.95*Math.PI);g.stroke();
+  }else if(mouth==='o'){
+    g.fillStyle='#7a1f3d';g.beginPath();g.ellipse(128,154,9,11,0,0,7);g.fill();
+  }else{
+    g.lineWidth=7;g.beginPath();g.arc(128,146,19,.15*Math.PI,.85*Math.PI);g.stroke();
+  }
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+}
+const MOUTH=[null,'smile','cat','open','smile','open','cat','o'];
+const faceMats={};
+for(const m of ['smile','cat','open','o']){faceMats[m]={};for(const st of ['normal','blink','happy'])faceMats[m][st]=new THREE.MeshBasicMaterial({map:faceTex(m,st),transparent:true,depthWrite:false})}
+const faceGeo=new THREE.PlaneGeometry(.78,.78);
+function part(geo,mat,x,y,z,sx,sy,sz,rz){
+  const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.z=rz||0;return m}
+const lathe=pts=>new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),32);
+const latheApple=lathe([[0,-.43],[.2,-.42],[.36,-.31],[.46,-.1],[.5,.12],[.45,.33],[.27,.42],[.1,.37],[0,.31]]);
+const latheLemon=lathe([[0,-.57],[.07,-.5],[.22,-.42],[.38,-.25],[.45,0],[.38,.25],[.22,.42],[.07,.5],[0,.57]]);
+const latheBerry=lathe([[0,-.5],[.09,-.47],[.24,-.37],[.38,-.17],[.47,.08],[.44,.28],[.3,.39],[0,.4]]);
+const kiwiCylGeo=new THREE.CylinderGeometry(.47,.47,.34,40);
+const kiwiRimGeo=new THREE.TorusGeometry(.47,.045,10,40);
+const coneGeo=new THREE.ConeGeometry(.045,.12,6);
+function buildFruit(i){
+  const g=new THREE.Group(),OL=1.07;
+  const body=(geo,mat,x,y,z,sx,sy,sz,rz)=>{g.add(part(geo,mat,x,y,z,sx,sy,sz,rz));g.add(part(geo,T.outline,x,y,z,sx*OL,sy*OL,sz*OL,rz))};
+  const leaf=(x,y,r,sc)=>g.add(part(leafGeo,T.leaf,x,y,0,.15*(sc||1),.06*(sc||1),.09*(sc||1),r));
+  const gloss=(x,y,z,s)=>{g.add(part(leafGeo,T.gloss,x,y,z,.09*s,.05*s,.03*s,.6));g.add(part(leafGeo,T.gloss,x+.13*s,y-.08*s,z,.025*s,.025*s,.02*s))};
+  let fy=0,fz=.47,fs=1;
+  if(i===1){ // 苹果
+    body(latheApple,T.apple,0,0,0,1,1,1);
+    g.add(part(stemGeo,T.stem,0,.42,0,1,1.1,1,-.25));leaf(.17,.45,.45,1.7);
+    gloss(-.29,.2,.4,1);fz=.52;fy=-.02;
+  }else if(i===2){ // 柠檬
+    body(latheLemon,T.lemon,0,0,0,1,1,1,1.2);
+    g.add(part(leafGeo,T.lemon,-.54,.2,0,.07,.07,.07));g.add(part(leafGeo,T.lemon,.54,-.2,0,.07,.07,.07));
+    leaf(-.05,.38,.35,1.3);gloss(-.22,.2,.4,.9);fz=.46;fy=-.03;
+  }else if(i===3){ // 奇异果切片
+    const cyl=new THREE.Mesh(kiwiCylGeo,[T.peel,T.kiwiCap,T.peel]);cyl.rotation.x=Math.PI/2;g.add(cyl);
+    const ol=new THREE.Mesh(kiwiCylGeo,T.outline);ol.rotation.x=Math.PI/2;ol.scale.setScalar(1.07);g.add(ol);
+    const rim=new THREE.Mesh(kiwiRimGeo,T.peel);rim.position.z=.17;g.add(rim);fz=.2;fy=-.01;
+  }else if(i===4){ // 葡萄串
+    body(sphereGeo,T.grape,0,.1,0,.88,.88,.88);
+    body(sphereGeo,T.grape,-.29,-.3,-.04,.44,.44,.44);body(sphereGeo,T.grape,.29,-.3,-.04,.44,.44,.44);body(sphereGeo,T.grape,0,-.4,-.08,.38,.38,.38);
+    g.add(part(stemGeo,T.stem,0,.52,0,1,1,1,-.15));leaf(-.17,.53,-.45,1.5);
+    gloss(-.2,.3,.34,.9);fy=.1;fz=.43;fs=.9;
+  }else if(i===5){ // 橙子
+    body(sphereGeo,T.orange,0,0,0,1.03,.99,1.02);
+    g.add(part(leafGeo,T.leaf,0,.46,0,.1,.035,.1));leaf(.14,.47,.35,1.4);gloss(-.27,.2,.36,1);fz=.49;
+  }else if(i===6){ // 草莓
+    body(latheBerry,T.berry,0,0,0,1,1,1);
+    leaf(0,.42,0,1.5);leaf(-.17,.4,.7,1.4);leaf(.17,.4,-.7,1.4);g.add(part(stemGeo,T.leaf,0,.47,0,1,.7,1));
+    gloss(-.26,.2,.36,.9);fy=-.03;fz=.47;
+  }else{ // 蓝莓
+    body(sphereGeo,T.blue,0,0,0,.88,.85,.86);
+    for(let k=0;k<5;k++){const a=k/5*Math.PI*2,c=new THREE.Mesh(coneGeo,T.dblue);c.position.set(Math.sin(a)*.1,.38,Math.cos(a)*.1);c.rotation.z=-Math.sin(a)*.8;c.rotation.x=Math.cos(a)*.8;g.add(c)}
+    gloss(-.2,.15,.34,.8);fy=-.02;fz=.42;fs=.85;
+  }
+  const face=new THREE.Mesh(faceGeo,faceMats[MOUTH[i]].normal);face.position.set(0,fy,fz);face.scale.setScalar(fs);face.name='face';g.add(face);
   g.scale.setScalar(1.12);
   return g;
 }
@@ -231,13 +246,13 @@ const fruitTpl=[null];for(let i=1;i<FRUITS.length;i++)fruitTpl[i]=buildFruit(i);
 function newSlot(x,y){const g=new THREE.Group();g.position.set(px(x),py(y),0);g.visible=false;world.add(g);return g}
 function setCell(g,v){
   if(g.userData.v!==v){
-    g.userData.v=v;while(g.children.length)g.remove(g.children[0]);
+    g.userData.v=v;g.userData.born=nowT;while(g.children.length)g.remove(g.children[0]);
     if(v){const f=fruitTpl[v].clone(true);g.add(f);g.userData.face=f.getObjectByName('face')}
-    g.userData.happy=false;
+    g.userData.st='normal';
   }
 }
-function setFace(g,happy){
-  if(g.userData.happy!==happy&&g.userData.face){g.userData.face.material=happy?faceHappy:faceNormal;g.userData.happy=happy}
+function setFace(g,st){
+  if(g.userData.st!==st&&g.userData.face){g.userData.face.material=faceMats[MOUTH[g.userData.v]][st];g.userData.st=st}
 }
 const ghostMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.45});
 const ghostGeo=new THREE.SphereGeometry(.3,14,10);
@@ -559,8 +574,8 @@ function sync(t){
     if(clearing&&clearing.set.has(y*COLS+x)){
       const p=Math.min(1,clearing.t/0.3);
       happy=true;s=Math.max(.01,1+.25*Math.sin(p*Math.PI)-p);ry=p*Math.PI*2;
-    }else{const b=Math.sin(t/350+x*.7+y*1.3)*.03;sx=1+b;sy=1-b}
-    g.scale.set(s*sx,s*sy,s*sx);g.rotation.y=ry;setFace(g,happy);
+    }else{const b=Math.sin(t/350+x*.7+y*1.3)*.03;sx=1+b;sy=1-b;const age=t-g.userData.born;if(age<500){const k=Math.exp(-age/110)*Math.cos(age/55);sx+=.28*k;sy-=.34*k}}
+    g.scale.set(s*sx,s*sy,s*sx);g.rotation.y=ry;setFace(g,happy?'happy':(((t+(x*37+y*91)*53)%3600)<140?'blink':'normal'));
   }
   halo.visible=false;
   if(cur&&state!=='ready'){
@@ -569,7 +584,7 @@ function sync(t){
       const g=curG[i];
       if(i>=cs.length){g.visible=false;ghostMesh[i].visible=false;continue}
       const [x,y,v]=cs[i],p=Math.floor(v/10);
-      g.visible=y<ROWS;setCell(g,v%10);setFace(g,false);g.position.set(px(x),py(y),0);
+      g.visible=y<ROWS;setCell(g,v%10);setFace(g,((t+i*700)%3200)<140?'blink':'normal');g.position.set(px(x),py(y),0);
       const b=Math.sin(t/180+i)*.04;g.scale.set(1+b,1-b,1+b);g.rotation.y=Math.sin(t/420+i)*.3;
       if(p&&y<ROWS){
         halo.visible=true;halo.position.set(px(x),py(y),0);haloMat.color.setHex(PWCOL[PWNAME[p]]);
@@ -582,7 +597,7 @@ function sync(t){
 
 let last=performance.now();
 function frame(now){
-  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  const dt=Math.min(0.05,(now-last)/1000);last=now;nowT=now;
   if(state==='play'){
     if(freezeT>0)freezeT=Math.max(0,freezeT-dt);
     if(!clearing&&cur){riseT-=dt/(freezeT>0?2.5:1);if(riseT<=0){riseT=riseInterval();pushRow()}}
