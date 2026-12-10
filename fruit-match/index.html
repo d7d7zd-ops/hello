@@ -89,11 +89,12 @@ try{
   box(0,26,6,34,14,0xffffff,9);box(-24,6,14,10,26,0xffe2bd,7);box(24,4,10,8,24,0xbcd2ff,4);box(0,-6,30,24,8,0xffffff,1.6);box(0,8,-26,30,16,0xffffff,2);
   const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(es,0.03).texture;pm.dispose();
 }catch(e){}
-const key=new THREE.DirectionalLight(0xfff1e0,1.25);key.position.set(-8,14,16);key.castShadow=true;
+const key=new THREE.DirectionalLight(0xfff1e0,2.1);key.position.set(-12,14,12);key.castShadow=true;
 key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:1,far:60});
 key.shadow.bias=-.0004;key.shadow.normalBias=.03;key.shadow.radius=3;
 scene.add(key);
-const pl=new THREE.PointLight(0xa9bcff,.35,60);pl.position.set(9,-6,12);scene.add(pl);
+const rim=new THREE.DirectionalLight(0xbcd0ff,.7);rim.position.set(12,6,-4);scene.add(rim);
+const pl=new THREE.PointLight(0xa9bcff,.15,60);pl.position.set(9,-6,12);scene.add(pl);
 
 const world=new THREE.Group();scene.add(world);
 const OX=-(COLS-1)/2, OY=-(ROWS-1)/2;
@@ -175,7 +176,7 @@ const T={
   blue:new THREE.MeshPhysicalMaterial({color:lin(0x2a438a),roughness:.92,sheen:new THREE.Color(0x303848)}),
   kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.92,})
 };
-Object.values(T).forEach(m=>{m.envMapIntensity=.45});
+Object.values(T).forEach(m=>{m.envMapIntensity=.22});
 // 叶片:尖椭圆
 const leafGeo=(()=>{const sh=new THREE.Shape();sh.moveTo(0,0);sh.quadraticCurveTo(.16,.12,0,.36);sh.quadraticCurveTo(-.16,.12,0,0);return new THREE.ShapeGeometry(sh,10)})();
 function part(geo,mat,x,y,z,sx,sy,sz,rz){
@@ -490,11 +491,11 @@ function sfx(k,n){
   }catch(e){}
 }
 const THEMES=[
-  {name:'摄影棚',bg:'radial-gradient(circle at 50% 30%,#3a3f4f 0,#1a1c25 60%,#0c0d12 100%)',floor:0x2a2d3a,rough:.7,frame:0xffffff,key:1.25,pl:0xa9bcff,
+  {name:'摄影棚',bg:'radial-gradient(circle at 50% 30%,#3a3f4f 0,#1a1c25 60%,#0c0d12 100%)',floor:0x2a2d3a,rough:.7,frame:0xffffff,key:2.1,pl:0xa9bcff,
    v:{'--fg':'#f1ede6','--sub':'#a9a39a','--panel':'rgba(22,24,30,.62)','--bd':'rgba(255,255,255,.14)','--tile':'rgba(0,0,0,.35)','--overlay':'rgba(8,9,12,.62)'}},
-  {name:'暖木桌',bg:'radial-gradient(circle at 50% 28%,#9a7452 0,#54392a 62%,#24170f 100%)',floor:0x3a281c,rough:.75,frame:0xe6c8a0,key:1.4,pl:0xffc890,
+  {name:'暖木桌',bg:'radial-gradient(circle at 50% 28%,#9a7452 0,#54392a 62%,#24170f 100%)',floor:0x3a281c,rough:.75,frame:0xe6c8a0,key:2.3,pl:0xffc890,
    v:{'--fg':'#fbf1e2','--sub':'#cdb698','--panel':'rgba(40,26,16,.6)','--bd':'rgba(255,230,190,.2)','--tile':'rgba(0,0,0,.3)','--overlay':'rgba(24,14,8,.6)'}},
-  {name:'大理石',bg:'radial-gradient(circle at 50% 28%,#fbfbfd 0,#d3d7de 62%,#9aa1ae 100%)',floor:0xcfd3dc,rough:.6,frame:0xf2e2cc,key:1.1,pl:0xffffff,
+  {name:'大理石',bg:'radial-gradient(circle at 50% 28%,#fbfbfd 0,#d3d7de 62%,#9aa1ae 100%)',floor:0xcfd3dc,rough:.6,frame:0xf2e2cc,key:1.9,pl:0xffffff,
    v:{'--fg':'#22252d','--sub':'#5d6370','--panel':'rgba(255,255,255,.6)','--bd':'rgba(0,0,0,.12)','--tile':'rgba(0,0,0,.08)','--overlay':'rgba(235,238,244,.6)'}}
 ];
 let themeIdx=0;
