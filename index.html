@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>three.js 俄罗斯方块</title>
+<meta name="claude:search" content="A 3D Tetris game built with three.js. Move, rotate and drop falling blocks to clear lines; includes ghost piece, next-piece preview, levels, score and touch buttons. Dark neon look with glowing cubes. Also known as Tetris or falling-blocks puzzle.">
+<style>
+  html,body{margin:0;height:100%;background:#0b0d1a;overflow:hidden;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e8ecff;user-select:none;-webkit-user-select:none;touch-action:none}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{position:fixed;left:16px;top:16px;width:150px;padding:14px;border-radius:14px;background:rgba(20,24,48,.72);border:1px solid rgba(120,140,255,.25);backdrop-filter:blur(6px)}
+  #hud .k{font-size:12px;color:#8e97c9;margin-top:10px;letter-spacing:.08em}
+  #hud .k:first-child{margin-top:0}
+  #hud .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+  #next{display:block;margin-top:6px;background:rgba(0,0,0,.25);border-radius:8px;width:100px;height:100px}
+  #help{margin-top:12px;font-size:11px;line-height:1.7;color:#8e97c9}
+  #help b{color:#cfd6ff;font-weight:600}
+  #msg{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(5,6,16,.62);text-align:center;z-index:5}
+  #msg h1{font-size:44px;margin:0 0 8px;letter-spacing:.1em;text-shadow:0 0 24px #6f7dff}
+  #msg p{margin:4px 0;color:#aab3e6}
+  #msg button{margin-top:18px;padding:12px 34px;font-size:18px;border:0;border-radius:999px;background:linear-gradient(135deg,#6f7dff,#b06fff);color:#fff;cursor:pointer;box-shadow:0 6px 24px rgba(111,125,255,.5)}
+  #pad{position:fixed;left:0;right:0;bottom:12px;display:none;justify-content:center;gap:10px;z-index:4}
+  #pad button{width:58px;height:58px;border-radius:50%;border:1px solid rgba(140,155,255,.4);background:rgba(25,30,60,.75);color:#dfe4ff;font-size:22px}
+  @media (pointer:coarse){#pad{display:flex}#help{display:none}}
+  @media (max-width:640px){#hud{width:104px;padding:10px;left:8px;top:8px}#hud .v{font-size:18px}#next{width:70px;height:70px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="k">分数</div><div class="v" id="score">0</div>
+  <div class="k">等级</div><div class="v" id="level">1</div>
+  <div class="k">消行</div><div class="v" id="lines">0</div>
+  <div class="k">最高分</div><div class="v" id="best">0</div>
+  <div class="k">下一个</div><canvas id="next" width="100" height="100"></canvas>
+  <div id="help"><b>←/→</b> 移动<br><b>↑ / X</b> 顺时针旋转<br><b>Z</b> 逆时针旋转<br><b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>P</b> 暂停</div>
+</div>
+<div id="msg"><h1 id="mt">俄罗斯方块</h1><p id="ms">按 空格 或点击按钮开始</p><button id="mb">开始游戏</button></div>
+<div id="pad">
+  <button data-a="left">◀</button><button data-a="rot">⟳</button><button data-a="down">▼</button><button data-a="right">▶</button><button data-a="drop">⤓</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const COLS=10, ROWS=20;
+const SHAPES={
+  I:{c:0x22d3ee,m:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]]},
+  O:{c:0xfacc15,m:[[1,1],[1,1]]},
+  T:{c:0xa855f7,m:[[0,1,0],[1,1,1],[0,0,0]]},
+  S:{c:0x4ade80,m:[[0,1,1],[1,1,0],[0,0,0]]},
+  Z:{c:0xf43f5e,m:[[1,1,0],[0,1,1],[0,0,0]]},
+  J:{c:0x3b82f6,m:[[1,0,0],[1,1,1],[0,0,0]]},
+  L:{c:0xfb923c,m:[[0,0,1],[1,1,1],[0,0,0]]}
+};
+const KEYS=Object.keys(SHAPES);
+
+/* ---------- three.js scene ---------- */
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0b0d1a);
+scene.fog=new THREE.Fog(0x0b0d1a,30,70);
+const camera=new THREE.PerspectiveCamera(40,1,0.1,200);
+scene.add(new THREE.AmbientLight(0xffffff,0.55));
+const dl=new THREE.DirectionalLight(0xffffff,0.9);dl.position.set(-6,10,14);scene.add(dl);
+const pl=new THREE.PointLight(0x7f8cff,0.8,60);pl.position.set(8,-6,10);scene.add(pl);
+
+const world=new THREE.Group();scene.add(world);
+const OX=-(COLS-1)/2, OY=-(ROWS-1)/2;
+const px=x=>x+OX, py=y=>y+OY;
+
+// board backdrop, grid lines, frame
+const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshBasicMaterial({color:0x10142b}));
+back.position.z=-0.55;world.add(back);
+{
+  const pts=[];
+  for(let x=0;x<=COLS;x++)pts.push(x-COLS/2,-ROWS/2,-0.5,x-COLS/2,ROWS/2,-0.5);
+  for(let y=0;y<=ROWS;y++)pts.push(-COLS/2,y-ROWS/2,-0.5,COLS/2,y-ROWS/2,-0.5);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  world.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x252b55})));
+  const f=new THREE.Mesh(new THREE.BoxGeometry(COLS+0.5,ROWS+0.5,0.6),new THREE.MeshStandardMaterial({color:0x1b2150,metalness:.3,roughness:.6}));
+  f.position.z=-0.9;world.add(f);
+  const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(COLS+0.1,ROWS+0.1,1.1)),new THREE.LineBasicMaterial({color:0x7f8cff}));
+  edge.position.z=-0.05;world.add(edge);
+}
+// floating particles
+const stars=(()=>{
+  const n=220,a=new Float32Array(n*3);
+  for(let i=0;i<n;i++){a[i*3]=(Math.random()-.5)*60;a[i*3+1]=(Math.random()-.5)*40;a[i*3+2]=-4-Math.random()*20}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));
+  const p=new THREE.Points(g,new THREE.PointsMaterial({color:0x9aa6ff,size:.12,transparent:true,opacity:.6}));
+  scene.add(p);return p;
+})();
+
+const cubeGeo=new THREE.BoxGeometry(0.93,0.93,0.93);
+const mats={};
+KEYS.forEach(k=>{mats[k]=new THREE.MeshStandardMaterial({color:SHAPES[k].c,emissive:SHAPES[k].c,emissiveIntensity:.28,metalness:.25,roughness:.35})});
+const flashMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.9});
+const ghostMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.14});
+const ghostEdgeGeo=new THREE.EdgesGeometry(cubeGeo);
+
+// board cell meshes
+const cellMesh=[];
+for(let y=0;y<ROWS;y++){cellMesh[y]=[];for(let x=0;x<COLS;x++){
+  const m=new THREE.Mesh(cubeGeo,mats.I);m.position.set(px(x),py(y),0);m.visible=false;world.add(m);cellMesh[y][x]=m;
+}}
+const curMesh=[],ghostMesh=[];
+for(let i=0;i<4;i++){
+  const m=new THREE.Mesh(cubeGeo,mats.I);m.visible=false;world.add(m);curMesh.push(m);
+  const g=new THREE.Mesh(cubeGeo,ghostMat);g.visible=false;
+  g.add(new THREE.LineSegments(ghostEdgeGeo,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.45})));
+  world.add(g);ghostMesh.push(g);
+}
+// particles for line clears
+const bursts=[];
+const burstGeo=new THREE.BoxGeometry(.25,.25,.25);
+function burst(y){
+  for(let x=0;x<COLS;x++){
+    const key=grid[y][x];
+    for(let i=0;i<2;i++){
+      const m=new THREE.Mesh(burstGeo,key?mats[key]:flashMat);
+      m.position.set(px(x),py(y),0);
+      world.add(m);
+      bursts.push({m,v:new THREE.Vector3((Math.random()-.5)*6,(Math.random()-.2)*6,Math.random()*6),life:.7});
+    }
+  }
+}
+
+function resize(){
+  const w=innerWidth,h=innerHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h;
+  const t=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+  const padBottom=matchMedia('(pointer:coarse)').matches?1.8:0;
+  const zv=(ROWS/2+1.8+padBottom)/t, zh=(COLS/2+1.2)/(t*camera.aspect);
+  camera.userData.z=Math.max(zv,zh);
+  camera.userData.shift=padBottom?-0.8:0;
+}
+addEventListener('resize',resize);resize();
+
+/* ---------- game state ---------- */
+let grid,cur,nextKey,bag,score,level,lines,best=0,state='ready',dropTimer,clearing=null,lockDelay=0;
+try{best=+localStorage.getItem('tetris3d_best')||0}catch(e){}
+const $=id=>document.getElementById(id);
+
+function refill(){bag=KEYS.slice();for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}}
+function takeKey(){if(!bag||!bag.length)refill();return bag.pop()}
+function rotate(m,dir){const n=m.length,r=m.map(()=>Array(n).fill(0));
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){if(dir>0)r[j][n-1-i]=m[i][j];else r[n-1-j][i]=m[i][j]}return r}
+function collide(m,x,y){const n=m.length;
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c]){
+    const gx=x+c,gy=y+(n-1-r);
+    if(gx<0||gx>=COLS||gy<0)return true;
+    if(gy<ROWS&&grid[gy][gx])return true;
+  }return false}
+function cellsOf(m,x,y){const n=m.length,o=[];
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])o.push([x+c,y+(n-1-r)]);return o}
+
+function spawn(){
+  const key=nextKey||takeKey();nextKey=takeKey();
+  const m=SHAPES[key].m.map(r=>r.slice());
+  cur={key,m,x:Math.floor((COLS-m.length)/2),y:ROWS-m.length};
+  if(key==='I')cur.y=ROWS-3;
+  drawNext();
+  if(collide(cur.m,cur.x,cur.y)){gameOver();return}
+  lockDelay=0;
+}
+function reset(){
+  grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  score=0;level=1;lines=0;bag=null;nextKey=null;clearing=null;dropTimer=0;
+  updateHud();spawn();
+}
+function interval(){return Math.max(70,800*Math.pow(0.82,level-1))}
+function updateHud(){
+  $('score').textContent=score;$('level').textContent=level;$('lines').textContent=lines;$('best').textContent=best;
+}
+function drawNext(){
+  const c=$('next'),g=c.getContext('2d');g.clearRect(0,0,100,100);
+  const s=SHAPES[nextKey],m=s.m;let minR=9,maxR=-1,minC=9,maxC=-1;
+  m.forEach((row,r)=>row.forEach((v,cc)=>{if(v){minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,cc);maxC=Math.max(maxC,cc)}}));
+  const w=maxC-minC+1,h=maxR-minR+1,u=20,ox=(100-w*u)/2,oy=(100-h*u)/2;
+  g.fillStyle='#'+s.c.toString(16).padStart(6,'0');
+  m.forEach((row,r)=>row.forEach((v,cc)=>{if(v){
+    g.fillStyle='#'+s.c.toString(16).padStart(6,'0');g.fillRect(ox+(cc-minC)*u+1,oy+(r-minR)*u+1,u-2,u-2);
+    g.fillStyle='rgba(255,255,255,.25)';g.fillRect(ox+(cc-minC)*u+1,oy+(r-minR)*u+1,u-2,4);
+  }}));
+}
+
+function move(dx){if(state!=='play'||clearing)return;if(!collide(cur.m,cur.x+dx,cur.y)){cur.x+=dx;lockDelay=0}}
+function turn(dir){
+  if(state!=='play'||clearing||cur.key==='O')return;
+  const r=rotate(cur.m,dir);
+  const kicks=[[0,0],[-1,0],[1,0],[0,1],[-2,0],[2,0],[-1,1],[1,1],[0,-1]];
+  for(const [kx,ky] of kicks){
+    if(!collide(r,cur.x+kx,cur.y+ky)){cur.m=r;cur.x+=kx;cur.y+=ky;lockDelay=0;return}
+  }
+}
+function softDrop(){
+  if(state!=='play'||clearing)return false;
+  if(!collide(cur.m,cur.x,cur.y-1)){cur.y--;dropTimer=0;return true}
+  return false;
+}
+function ghostY(){let y=cur.y;while(!collide(cur.m,cur.x,y-1))y--;return y}
+function hardDrop(){
+  if(state!=='play'||clearing)return;
+  const gy=ghostY();score+=(cur.y-gy)*2;cur.y=gy;lock();
+}
+function lock(){
+  for(const [x,y] of cellsOf(cur.m,cur.x,cur.y)){
+    if(y>=ROWS){gameOver();return}
+    grid[y][x]=cur.key;
+  }
+  const full=[];
+  for(let y=0;y<ROWS;y++)if(grid[y].every(v=>v))full.push(y);
+  cur=null;
+  if(full.length){
+    full.forEach(burst);
+    clearing={rows:full,t:0};
+    const pts=[0,100,300,500,800][full.length]*level;
+    score+=pts;lines+=full.length;
+    level=Math.floor(lines/10)+1;
+  }else spawn();
+  saveBest();updateHud();
+}
+function finishClear(){
+  const rows=clearing.rows;
+  grid=grid.filter((_,y)=>!rows.includes(y));
+  while(grid.length<ROWS)grid.push(Array(COLS).fill(null));
+  clearing=null;spawn();
+}
+function saveBest(){
+  if(score>best){best=score;try{localStorage.setItem('tetris3d_best',best)}catch(e){}}
+}
+function gameOver(){
+  state='over';cur=null;saveBest();updateHud();
+  showMsg('游戏结束','得分 '+score+(score>=best&&score>0?'　🏆 新纪录':'')+'\n按 空格 重新开始','再来一局');
+}
+function showMsg(t,p,b){
+  $('mt').textContent=t;$('ms').innerHTML=p.replace(/\n/g,'<br>');$('mb').textContent=b;$('msg').style.display='flex';
+}
+function start(){
+  $('msg').style.display='none';
+  if(state==='paused'){state='play';return}
+  reset();state='play';
+}
+function togglePause(){
+  if(state==='play'){state='paused';showMsg('已暂停','按 P 或点击按钮继续','继续')}
+  else if(state==='paused')start();
+}
+$('mb').addEventListener('click',start);
+
+/* ---------- input ---------- */
+addEventListener('keydown',e=>{
+  const k=e.key;
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(k))e.preventDefault();
+  if(k===' '||k==='Enter'){
+    if(state==='ready'||state==='over'||state==='paused'){start();return}
+    if(!e.repeat)hardDrop();return;
+  }
+  if(k==='p'||k==='P'||k==='Escape'){if(!e.repeat)togglePause();return}
+  switch(k){
+    case 'ArrowLeft':case 'a':case 'A':move(-1);break;
+    case 'ArrowRight':case 'd':case 'D':move(1);break;
+    case 'ArrowDown':case 's':case 'S':if(softDrop())score+=1,updateHud();break;
+    case 'ArrowUp':case 'x':case 'X':case 'w':case 'W':if(!e.repeat)turn(1);break;
+    case 'z':case 'Z':if(!e.repeat)turn(-1);break;
+  }
+});
+// touch pad with auto-repeat for move/down
+document.querySelectorAll('#pad button').forEach(b=>{
+  const act=()=>{const a=b.dataset.a;
+    if(state!=='play')return;
+    if(a==='left')move(-1);else if(a==='right')move(1);else if(a==='down'){if(softDrop())score++,updateHud()}
+    else if(a==='rot')turn(1);else if(a==='drop')hardDrop()};
+  let iv=null,to=null;
+  const stop=()=>{clearTimeout(to);clearInterval(iv);iv=to=null};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();act();
+    if(['left','right','down'].includes(b.dataset.a)){to=setTimeout(()=>{iv=setInterval(act,70)},220)}});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));
+});
+
+/* ---------- render / loop ---------- */
+function hexOf(k){return mats[k]}
+function sync(t){
+  // board
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    const m=cellMesh[y][x],k=grid&&grid[y][x];
+    if(k){
+      m.visible=true;m.material=mats[k];m.scale.setScalar(1);
+      if(clearing&&clearing.rows.includes(y)){
+        const p=Math.min(1,clearing.t/0.35);
+        m.material=flashMat;m.scale.set(1-p,1-p,1-p);
+      }
+    }else m.visible=false;
+  }
+  // current + ghost
+  if(cur&&state!=='ready'){
+    const cs=cellsOf(cur.m,cur.x,cur.y),gy=ghostY(),gs=cellsOf(cur.m,cur.x,gy);
+    for(let i=0;i<4;i++){
+      const [x,y]=cs[i];curMesh[i].visible=y<ROWS;curMesh[i].material=mats[cur.key];curMesh[i].position.set(px(x),py(y),0);
+      const [gx,gyy]=gs[i];ghostMesh[i].visible=gy!==cur.y;ghostMesh[i].position.set(px(gx),py(gyy),0);
+    }
+  }else{curMesh.forEach(m=>m.visible=false);ghostMesh.forEach(m=>m.visible=false)}
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(state==='play'){
+    if(clearing){clearing.t+=dt;if(clearing.t>=0.4)finishClear()}
+    else if(cur){
+      dropTimer+=dt*1000;
+      if(dropTimer>=interval()){
+        dropTimer=0;
+        if(!softDrop()){ // resting: short lock delay
+          lockDelay+=interval();
+          if(lockDelay>=Math.min(interval(),500))lock();
+        }else lockDelay=0;
+      }
+    }
+  }
+  // particles
+  for(let i=bursts.length-1;i>=0;i--){
+    const b=bursts[i];b.life-=dt;
+    b.v.y-=14*dt;b.m.position.addScaledVector(b.v,dt);b.m.rotation.x+=dt*6;b.m.rotation.y+=dt*5;
+    b.m.scale.setScalar(Math.max(0.01,b.life/0.7));
+    if(b.life<=0){world.remove(b.m);bursts.splice(i,1)}
+  }
+  sync(now);
+  const s=now/1000;
+  camera.position.set(Math.sin(s*.35)*1.6,-3.2+camera.userData.shift,camera.userData.z);
+  camera.lookAt(0,camera.userData.shift*0.4,0);
+  stars.rotation.z=Math.sin(s*.05)*.1;
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+
+grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+updateHud();
+showMsg('俄罗斯方块','按 空格 或点击按钮开始','开始游戏');
+requestAnimationFrame(frame);
+// debug hook
+window.__tetris={get state(){return state},get score(){return score}};
+})();
+</script>
+</body>
+</html>
