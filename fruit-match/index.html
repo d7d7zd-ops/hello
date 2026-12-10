@@ -163,18 +163,19 @@ const kiwiTex=canvasTex(256,256,(g,w,h)=>{
   for(let k=0;k<26;k++){const a=k/26*Math.PI*2+.1,r=58+(k%2)*10;g.fillStyle='#1b1710';g.beginPath();g.ellipse(128+Math.cos(a)*r,128+Math.sin(a)*r,3.4,7,a+Math.PI/2,0,7);g.fill();g.fillStyle='rgba(255,255,255,.45)';g.beginPath();g.arc(128+Math.cos(a)*r-1,128+Math.sin(a)*r-2,1,0,7);g.fill()}});
 const hairBump=dots(128,128,1400,1.4,'#3a3a3a');hairBump.wrapS=hairBump.wrapT=THREE.RepeatWrapping;
 const T={
-  leaf:new THREE.MeshPhysicalMaterial({color:lin(0x3f8f2f),roughness:.5,clearcoat:.3,side:THREE.DoubleSide}),
+  leaf:new THREE.MeshPhysicalMaterial({color:lin(0x3f8f2f),roughness:.55,clearcoat:.1,side:THREE.DoubleSide}),
   stem:new THREE.MeshStandardMaterial({color:lin(0x5a3a20),roughness:.85}),
   dblue:new THREE.MeshStandardMaterial({color:lin(0x1d2f66),roughness:.6}),
   peel:new THREE.MeshStandardMaterial({color:lin(0x7a5a30),roughness:1,bumpMap:hairBump,bumpScale:.8}),
-  apple:new THREE.MeshPhysicalMaterial({map:appleTex,roughness:.32,clearcoat:1,clearcoatRoughness:.12}),
-  lemon:new THREE.MeshPhysicalMaterial({color:lin(0xffc800),roughness:.42,clearcoat:.5,clearcoatRoughness:.3,bumpMap:dots(256,128,1500,1.1,'#6a6a6a'),bumpScale:.25}),
-  orange:new THREE.MeshPhysicalMaterial({map:orangeTex,roughness:.5,clearcoat:.35,clearcoatRoughness:.35,bumpMap:dots(256,128,1800,1.2,'#666'),bumpScale:.3}),
-  berry:new THREE.MeshPhysicalMaterial({map:berryTex,bumpMap:berryBump,bumpScale:.9,roughness:.38,clearcoat:.8,clearcoatRoughness:.2}),
-  grape:new THREE.MeshPhysicalMaterial({color:lin(0x5a2a8a),roughness:.18,clearcoat:1,clearcoatRoughness:.08,sheen:new THREE.Color(0x9a80c0)}),
-  blue:new THREE.MeshPhysicalMaterial({color:lin(0x2a438a),roughness:.42,clearcoat:.5,clearcoatRoughness:.35,sheen:new THREE.Color(0x4a5aa0)}),
-  kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.25,clearcoat:.9,clearcoatRoughness:.15})
+  apple:new THREE.MeshPhysicalMaterial({map:appleTex,roughness:.5,clearcoat:.3,clearcoatRoughness:.4}),
+  lemon:new THREE.MeshPhysicalMaterial({color:lin(0xffc800),roughness:.58,clearcoat:.12,clearcoatRoughness:.4,bumpMap:dots(256,128,1500,1.1,'#6a6a6a'),bumpScale:.25}),
+  orange:new THREE.MeshPhysicalMaterial({map:orangeTex,roughness:.64,clearcoat:.1,clearcoatRoughness:.4,bumpMap:dots(256,128,1800,1.2,'#666'),bumpScale:.3}),
+  berry:new THREE.MeshPhysicalMaterial({map:berryTex,bumpMap:berryBump,bumpScale:.9,roughness:.52,clearcoat:.22,clearcoatRoughness:.35}),
+  grape:new THREE.MeshPhysicalMaterial({color:lin(0x5a2a8a),roughness:.38,clearcoat:.35,clearcoatRoughness:.3,sheen:new THREE.Color(0x9a80c0)}),
+  blue:new THREE.MeshPhysicalMaterial({color:lin(0x2a438a),roughness:.55,clearcoat:.12,clearcoatRoughness:.4,sheen:new THREE.Color(0x4a5aa0)}),
+  kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.5,clearcoat:.2,clearcoatRoughness:.35})
 };
+Object.values(T).forEach(m=>{m.envMapIntensity=.6});
 // 叶片:尖椭圆
 const leafGeo=(()=>{const sh=new THREE.Shape();sh.moveTo(0,0);sh.quadraticCurveTo(.16,.12,0,.36);sh.quadraticCurveTo(-.16,.12,0,0);return new THREE.ShapeGeometry(sh,10)})();
 function part(geo,mat,x,y,z,sx,sy,sz,rz){
