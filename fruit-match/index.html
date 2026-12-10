@@ -175,7 +175,7 @@ const T={
   grape:new THREE.MeshPhysicalMaterial({color:lin(0x5a2a8a),roughness:.92,sheen:new THREE.Color(0x303848)}),
   blue:new THREE.MeshPhysicalMaterial({color:lin(0x2a438a),roughness:.92,sheen:new THREE.Color(0x303848)}),
   kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.92,}),
-  banana:new THREE.MeshPhysicalMaterial({color:lin(0xffd21f),roughness:.9}),
+  banana:new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:.9}),
   bananaTip:new THREE.MeshStandardMaterial({color:lin(0x4a3216),roughness:.95}),
   rind:new THREE.MeshPhysicalMaterial({color:lin(0x2c8a3a),roughness:.9}),
   rindW:new THREE.MeshPhysicalMaterial({color:lin(0xeaf3c6),roughness:.9}),
@@ -195,7 +195,24 @@ const kiwiCylGeo=new THREE.CylinderGeometry(.47,.47,.34,48);
 const kiwiRimGeo=new THREE.TorusGeometry(.47,.045,12,48);
 const coneGeo=new THREE.ConeGeometry(.04,.12,8);
 const crownGeo=new THREE.TorusGeometry(.1,.025,8,16);
-const bananaGeo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-.5,.2,0),new THREE.Vector3(-.34,-.1,0),new THREE.Vector3(-.1,-.27,0),new THREE.Vector3(.18,-.24,0),new THREE.Vector3(.4,-.02,0),new THREE.Vector3(.5,.22,0)]),40,.165,5,false);
+// 香蕉:沿弧线扫出的变截面管(中间粗、两头细,五道棱,两端偏青)
+const bananaGeo=(()=>{
+  const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(-.5,.2,0),new THREE.Vector3(-.34,-.1,0),new THREE.Vector3(-.1,-.27,0),new THREE.Vector3(.18,-.24,0),new THREE.Vector3(.4,-.02,0),new THREE.Vector3(.5,.22,0)]);
+  const N=48,M=20,pos=[],col=[],idx=[],nrm=new THREE.Vector3(0,0,1);
+  const mid=lin(0xffd21f),end=lin(0xa9bd2a);
+  for(let a=0;a<=N;a++){
+    const t=a/N,p=curve.getPoint(t),tg=curve.getTangent(t),bi=new THREE.Vector3().crossVectors(tg,nrm).normalize();
+    const rad=.035+.15*Math.pow(Math.sin(Math.PI*t),.75);
+    const c=end.clone().lerp(mid,Math.min(1,Math.sin(Math.PI*t)*2.2));
+    for(let b=0;b<M;b++){
+      const th=b/M*Math.PI*2,r=rad*(1+.09*Math.cos(5*th));
+      pos.push(p.x+(Math.cos(th)*nrm.x+Math.sin(th)*bi.x)*r,p.y+(Math.cos(th)*nrm.y+Math.sin(th)*bi.y)*r,p.z+(Math.cos(th)*nrm.z+Math.sin(th)*bi.z)*r);
+      col.push(c.r,c.g,c.b);
+    }
+  }
+  for(let a=0;a<N;a++)for(let b=0;b<M;b++){const i0=a*M+b,i1=a*M+(b+1)%M,i2=(a+1)*M+b,i3=(a+1)*M+(b+1)%M;idx.push(i0,i2,i1,i1,i2,i3)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();return g;
+})();
 const tipGeo=new THREE.SphereGeometry(.07,12,8),stalkGeo=new THREE.CylinderGeometry(.045,.06,.14,8);
 function halfDisc(r,depth){
   const sh=new THREE.Shape();sh.moveTo(-r,0);sh.absarc(0,0,r,Math.PI,2*Math.PI,false);sh.lineTo(-r,0);
@@ -212,9 +229,10 @@ function buildFruit(i){
     for(let k=0;k<6;k++){const a=k/6*Math.PI*2,m=new THREE.Mesh(leafGeo,T.leaf);m.position.set(Math.sin(a)*.06,.4,Math.cos(a)*.06);m.rotation.set(Math.cos(a)*1.0,0,-Math.sin(a)*1.0);m.scale.setScalar(.9);g.add(m)}
     g.add(part(stemGeo,T.leaf,0,.46,0,1,.8,1));
   }else if(i===2){ // 香蕉:弯月形
-    const b=new THREE.Mesh(bananaGeo,T.banana);b.rotation.z=-.15;b.scale.set(1,1.15,1.3);g.add(b);
-    const t1=new THREE.Mesh(tipGeo,T.bananaTip);t1.position.set(.52,.26,0);t1.scale.set(1,1,1);g.add(t1);
-    const st=new THREE.Mesh(stalkGeo,T.bananaTip);st.position.set(-.53,.27,0);st.rotation.z=.5;g.add(st);
+    const bg=new THREE.Group();bg.position.set(0,.08,0);bg.scale.setScalar(.9);g.add(bg);
+    const b=new THREE.Mesh(bananaGeo,T.banana);b.rotation.z=-.15;b.scale.set(1,1.1,1.1);bg.add(b);
+    const t1=new THREE.Mesh(tipGeo,T.bananaTip);t1.position.set(.5,.23,0);t1.scale.set(.8,.8,.8);bg.add(t1);
+    const st=new THREE.Mesh(stalkGeo,T.bananaTip);st.position.set(-.52,.25,0);st.rotation.z=.55;st.scale.set(.8,1,.8);bg.add(st);
   }else if(i===3){ // 奇异果切片
     const cyl=new THREE.Mesh(kiwiCylGeo,[T.peel,T.kiwiCap,T.peel]);cyl.rotation.x=Math.PI/2;g.add(cyl);
     const rim=new THREE.Mesh(kiwiRimGeo,T.peel);rim.position.z=.17;g.add(rim);
