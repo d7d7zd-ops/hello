@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>three.js 水果消消乐</title>
-<meta name="claude:search" content="A 3D fruit match puzzle built with three.js. Photorealistic 3D fruits (apple, lemon, kiwi, grape, orange, strawberry, blueberry) fall in small clusters of one to three (pairs, skewers, corners); when one half lands the other keeps falling. Three or more touching fruits of the same kind vanish, the rest drops down and can trigger chain reactions. Studio lighting, glossy skins, real shadows and a wooden frame with brass trim. Includes hold, glowing power-ups (bomb, skewer, ice), combos, sound and themes. Like Puyo Puyo, Columns or a falling-block match-3 puzzle.">
+<meta name="claude:search" content="A 3D fruit match puzzle built with three.js. Photorealistic 3D fruits (strawberry, banana, kiwi, grape, orange, blueberry, watermelon) fall in small clusters of one to three (pairs, skewers, corners); when one half lands the other keeps falling. Three or more touching fruits of the same kind vanish, the rest drops down and can trigger chain reactions. Studio lighting, glossy skins, real shadows and a wooden frame with brass trim. Includes hold, glowing power-ups (bomb, skewer, ice), combos, sound and themes. Like Puyo Puyo, Columns or a falling-block match-3 puzzle.">
 <style>
   :root{--fg:#f1ede6;--sub:#a9a39a;--panel:rgba(22,24,30,.62);--bd:rgba(255,255,255,.14);--tile:rgba(0,0,0,.35);--overlay:rgba(8,9,12,.62);--accent:#e0b457}
   html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 30%,#3a3f4f 0,#1a1c25 60%,#0c0d12 100%);overflow:hidden;font-family:"Inter","SF Pro Display","PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);user-select:none;-webkit-user-select:none;touch-action:none}
@@ -64,8 +64,8 @@ const SHAPES={
 };
 // 水果:值 1..6;格子数值 = 水果 + 10*特效(1 爆炸,2 整列,3 减速)
 const FRUITS=[null,
-  {e:'🍎',n:'苹果',c:0xef4444},{e:'🍋',n:'柠檬',c:0xfacc15},{e:'🥝',n:'奇异果',c:0x65c728},
-  {e:'🍇',n:'葡萄',c:0xa855f7},{e:'🍊',n:'橙子',c:0xfb923c},{e:'🍓',n:'草莓',c:0xff5fa2},{e:'🫐',n:'蓝莓',c:0x3b82f6}];
+  {e:'🍓',n:'草莓',c:0xe0243a},{e:'🍌',n:'香蕉',c:0xffd21f},{e:'🥝',n:'奇异果',c:0x6cc24a},
+  {e:'🍇',n:'葡萄',c:0x7e3fc4},{e:'🍊',n:'橙子',c:0xff8a1f},{e:'🫐',n:'蓝莓',c:0x3b62d6},{e:'🍉',n:'西瓜',c:0xff4d6a}];
 const PWNAME=[null,'bomb','laser','ice'];
 const PWCOL={bomb:0xff4a1f,laser:0xffe14a,ice:0x4ad8ff};
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -174,7 +174,13 @@ const T={
   berry:new THREE.MeshPhysicalMaterial({map:berryTex,bumpMap:berryBump,bumpScale:.9,roughness:.92,}),
   grape:new THREE.MeshPhysicalMaterial({color:lin(0x5a2a8a),roughness:.92,sheen:new THREE.Color(0x303848)}),
   blue:new THREE.MeshPhysicalMaterial({color:lin(0x2a438a),roughness:.92,sheen:new THREE.Color(0x303848)}),
-  kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.92,})
+  kiwiCap:new THREE.MeshPhysicalMaterial({map:kiwiTex,roughness:.92,}),
+  banana:new THREE.MeshPhysicalMaterial({color:lin(0xffd21f),roughness:.9}),
+  bananaTip:new THREE.MeshStandardMaterial({color:lin(0x4a3216),roughness:.95}),
+  rind:new THREE.MeshPhysicalMaterial({color:lin(0x2c8a3a),roughness:.9}),
+  rindW:new THREE.MeshPhysicalMaterial({color:lin(0xeaf3c6),roughness:.9}),
+  flesh:new THREE.MeshPhysicalMaterial({color:lin(0xf2384f),roughness:.85}),
+  seedK:new THREE.MeshStandardMaterial({color:lin(0x120c0a),roughness:.7})
 };
 Object.values(T).forEach(m=>{m.envMapIntensity=.4});
 // 叶片:尖椭圆
@@ -189,16 +195,26 @@ const kiwiCylGeo=new THREE.CylinderGeometry(.47,.47,.34,48);
 const kiwiRimGeo=new THREE.TorusGeometry(.47,.045,12,48);
 const coneGeo=new THREE.ConeGeometry(.04,.12,8);
 const crownGeo=new THREE.TorusGeometry(.1,.025,8,16);
+const bananaGeo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-.5,.2,0),new THREE.Vector3(-.34,-.1,0),new THREE.Vector3(-.1,-.27,0),new THREE.Vector3(.18,-.24,0),new THREE.Vector3(.4,-.02,0),new THREE.Vector3(.5,.22,0)]),40,.165,5,false);
+const tipGeo=new THREE.SphereGeometry(.07,12,8),stalkGeo=new THREE.CylinderGeometry(.045,.06,.14,8);
+function halfDisc(r,depth){
+  const sh=new THREE.Shape();sh.moveTo(-r,0);sh.absarc(0,0,r,Math.PI,2*Math.PI,false);sh.lineTo(-r,0);
+  return new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,bevelSize:.025,bevelThickness:.025,bevelSegments:3,curveSegments:40});
+}
+const rindGeo=halfDisc(.58,.26),rindWGeo=halfDisc(.52,.28),fleshGeo=halfDisc(.47,.3);
+const seedGeo=new THREE.SphereGeometry(1,10,8);
 function buildFruit(i){
   const g=new THREE.Group();
   const body=(geo,mat,x,y,z,sx,sy,sz,rz)=>g.add(part(geo,mat,x,y,z,sx,sy,sz,rz));
   const leaf=(x,y,rz,sc,rx)=>{const m=new THREE.Mesh(leafGeo,T.leaf);m.position.set(x,y,0);m.rotation.set(rx===undefined?.5:rx,0,rz);m.scale.setScalar(sc||1);g.add(m)};
-  if(i===1){ // 苹果
-    body(latheApple,T.apple,0,0,0,1,1,1);
-    g.add(part(stemGeo,T.stem,0,.4,0,1,1.1,1,-.25));leaf(.04,.42,-1.15,1.25,.4);
-  }else if(i===2){ // 柠檬
-    body(latheLemon,T.lemon,0,0,0,1,1,1,1.2);
-    leaf(-.02,.36,.35,1,.6);
+  if(i===1){ // 草莓
+    body(latheBerry,T.berry,0,0,0,1,1,1);
+    for(let k=0;k<6;k++){const a=k/6*Math.PI*2,m=new THREE.Mesh(leafGeo,T.leaf);m.position.set(Math.sin(a)*.06,.4,Math.cos(a)*.06);m.rotation.set(Math.cos(a)*1.0,0,-Math.sin(a)*1.0);m.scale.setScalar(.9);g.add(m)}
+    g.add(part(stemGeo,T.leaf,0,.46,0,1,.8,1));
+  }else if(i===2){ // 香蕉:弯月形
+    const b=new THREE.Mesh(bananaGeo,T.banana);b.rotation.z=-.15;b.scale.set(1,1.15,1.3);g.add(b);
+    const t1=new THREE.Mesh(tipGeo,T.bananaTip);t1.position.set(.52,.26,0);t1.scale.set(1,1,1);g.add(t1);
+    const st=new THREE.Mesh(stalkGeo,T.bananaTip);st.position.set(-.53,.27,0);st.rotation.z=.5;g.add(st);
   }else if(i===3){ // 奇异果切片
     const cyl=new THREE.Mesh(kiwiCylGeo,[T.peel,T.kiwiCap,T.peel]);cyl.rotation.x=Math.PI/2;g.add(cyl);
     const rim=new THREE.Mesh(kiwiRimGeo,T.peel);rim.position.z=.17;g.add(rim);
@@ -209,16 +225,18 @@ function buildFruit(i){
   }else if(i===5){ // 橙子
     body(sphereGeo,T.orange,0,0,0,1.03,.99,1.02);
     g.add(part(sphereGeo,T.leaf,0,.46,0,.1,.035,.1));leaf(.05,.46,-.9,1,.5);
-  }else if(i===6){ // 草莓
-    body(latheBerry,T.berry,0,0,0,1,1,1);
-    for(let k=0;k<6;k++){const a=k/6*Math.PI*2,m=new THREE.Mesh(leafGeo,T.leaf);m.position.set(Math.sin(a)*.06,.4,Math.cos(a)*.06);m.rotation.set(Math.cos(a)*1.0,0,-Math.sin(a)*1.0);m.scale.setScalar(.9);g.add(m)}
-    g.add(part(stemGeo,T.leaf,0,.46,0,1,.8,1));
-  }else{ // 蓝莓
+  }else if(i===6){ // 蓝莓
     body(sphereGeo,T.blue,0,0,0,.88,.85,.86);
     for(let k=0;k<5;k++){const a=k/5*Math.PI*2,c=new THREE.Mesh(coneGeo,T.dblue);c.position.set(Math.sin(a)*.09,.38,Math.cos(a)*.09);c.rotation.z=-Math.sin(a)*.9;c.rotation.x=Math.cos(a)*.9;g.add(c)}
     const cr=new THREE.Mesh(crownGeo,T.dblue);cr.position.set(0,.37,0);cr.rotation.x=Math.PI/2;g.add(cr);
+  }else{ // 西瓜切片:红瓤 + 白边 + 绿皮 + 黑籽
+    const w=new THREE.Group();w.position.set(0,.27,-.14);
+    w.add(new THREE.Mesh(rindGeo,T.rind));w.add(new THREE.Mesh(rindWGeo,T.rindW));w.add(new THREE.Mesh(fleshGeo,T.flesh));
+    for(const [x,y] of [[-.26,-.1],[0,-.14],[.26,-.1],[-.14,-.27],[.14,-.27],[-.32,-.22],[.32,-.22],[0,-.37]]){
+      const sd=new THREE.Mesh(seedGeo,T.seedK);sd.position.set(x,y,.34);sd.scale.set(.028,.05,.018);g.add(sd);w.add(sd)}
+    g.add(w);
   }
-  g.scale.setScalar(1.1);
+  g.scale.setScalar(1.08);
   g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
   return g;
 }
