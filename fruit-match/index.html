@@ -14,6 +14,8 @@
   #hud .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
   #next,#hold{display:block;margin-top:6px;background:rgba(0,0,0,.25);border-radius:8px;width:100px;height:100px}
   #fz{margin-top:8px;font-size:12px;color:#7fe3ff;min-height:16px}
+  #rb{height:5px;margin-top:6px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+  #rb i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb36b,#ff4a1f)}
   #toast{position:fixed;left:0;right:0;top:12%;text-align:center;font-size:34px;font-weight:800;letter-spacing:.06em;pointer-events:none;opacity:0;text-shadow:0 0 22px #8f9cff;z-index:3}
   #toast.show{animation:tst 1.2s ease-out}
   @keyframes tst{0%{opacity:0;transform:translateY(16px) scale(.8)}15%{opacity:1;transform:scale(1.05)}70%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
@@ -39,6 +41,7 @@
   <div class="k">下一个</div><canvas id="next" width="100" height="100"></canvas>
   <div class="k">暂存 (C)</div><canvas id="hold" width="100" height="100"></canvas>
   <div id="fz"></div>
+  <div class="k">新一行上涨</div><div id="rb"><i></i></div>
   <div id="help"><b>←/→</b> 移动　<b>↑/X</b> 旋转<br><b>Z</b> 逆时针　<b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C/Shift</b> 暂存　<b>P</b> 暂停<br><b>T</b> 主题　<b>F</b> 水果/色块　<b>M</b> 静音<br><span style="color:#ffb36b">🔴红圈=爆炸　🟡黄圈=整列清除<br>🔵蓝圈=时间减速</span></div>
 </div>
 <div id="toast"></div>
@@ -61,7 +64,7 @@ const SHAPES={
 // 水果:值 1..6;格子数值 = 水果 + 10*特效(1 爆炸,2 整列,3 减速)
 const FRUITS=[null,
   {e:'🍎',n:'苹果',c:0xef4444},{e:'🍋',n:'柠檬',c:0xfacc15},{e:'🥝',n:'奇异果',c:0x65c728},
-  {e:'🍇',n:'葡萄',c:0xa855f7},{e:'🍊',n:'橙子',c:0xfb923c},{e:'🍓',n:'草莓',c:0xff5fa2}];
+  {e:'🍇',n:'葡萄',c:0xa855f7},{e:'🍊',n:'橙子',c:0xfb923c},{e:'🍓',n:'草莓',c:0xff5fa2},{e:'🫐',n:'蓝莓',c:0x3b82f6}];
 const PWNAME=[null,'bomb','laser','ice'];
 const PWCOL={bomb:0xff4a1f,laser:0xffe14a,ice:0x4ad8ff};
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -175,7 +178,7 @@ addEventListener('resize',resize);resize();
 
 /* ---------- game state ---------- */
 let grid,cur,nextPiece=null,holdPiece=null,canHold=true,bag,score,level,eliminated,best=0,
-    state='ready',dropTimer,clearing=null,lockDelay=0,chain=0,freezeT=0,shake=0;
+    state='ready',dropTimer,clearing=null,lockDelay=0,chain=0,freezeT=0,shake=0,riseT=0;
 try{best=+localStorage.getItem('fruit3d_best')||0}catch(e){}
 const $=id=>document.getElementById(id);
 const emptyGrid=()=>Array.from({length:ROWS},()=>Array(COLS).fill(0));
@@ -185,7 +188,7 @@ function takeKey(){
   for(const k in SHAPES){r-=SHAPES[k].w;if(r<0)return k}
   return 'pair';
 }
-function fruitCount(){return Math.min(6,4+Math.floor((level-1)/3))}
+function fruitCount(){return Math.min(7,5+Math.floor((level-1)/2))}
 function makePiece(key){
   const nf=fruitCount();
   const cells=SHAPES[key].c.map(([dx,dy])=>({dx,dy,v:1+Math.floor(Math.random()*nf)}));
@@ -208,13 +211,30 @@ function spawn(p){
   drawPiece('next',nextPiece.base);
   if(collide(cur.m,cur.x,cur.y))gameOver();
 }
+function riseInterval(){return Math.max(7,20-(level-1)*1.5)}
+function pushRow(){
+  if(grid[ROWS-1].some(v=>v)){gameOver();return}
+  const nf=fruitCount();let row;
+  for(let t=0;t<40;t++){
+    row=[];
+    for(let x=0;x<COLS;x++)row.push(1+Math.floor(Math.random()*nf));
+    grid.unshift(row);grid.pop();
+    const bad=findGroups().length>0;
+    grid.shift();grid.push(Array(COLS).fill(0));
+    if(!bad)break;
+  }
+  grid.unshift(row);grid.pop();
+  while(cur&&collide(cur.m,cur.x,cur.y))cur.y++;
+  sfx('lock');shake=Math.max(shake,.25);toast('⬆ 新的一行!');
+}
 function reset(){
   grid=emptyGrid();score=0;level=1;eliminated=0;bag=null;nextPiece=null;holdPiece=null;
-  clearing=null;dropTimer=0;chain=0;freezeT=0;
+  clearing=null;dropTimer=0;chain=0;freezeT=0;riseT=riseInterval();
+  for(let i=0;i<2;i++)pushRow();
   $('hold').getContext('2d').clearRect(0,0,100,100);
   updateHud();spawn();
 }
-function interval(){return Math.max(80,800*Math.pow(0.85,level-1))*(freezeT>0?2.5:1)}
+function interval(){return Math.max(60,700*Math.pow(0.8,level-1))*(freezeT>0?2.5:1)}
 function updateHud(){$('score').textContent=score;$('level').textContent=level;$('lines').textContent=eliminated;$('best').textContent=best}
 
 function drawPiece(id,cells){
@@ -318,7 +338,7 @@ function resolve(){
   }
   const oldLv=level;
   score+=pts*chain*level;eliminated+=list.length;
-  level=Math.floor(eliminated/25)+1;
+  level=Math.floor(eliminated/20)+1;
   clearing={set,list,t:0};
   shake=Math.max(shake,.15+Math.min(.5,list.length*.04));
   sfx('clear',Math.min(6,chain+1));
@@ -460,6 +480,7 @@ function frame(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   if(state==='play'){
     if(freezeT>0)freezeT=Math.max(0,freezeT-dt);
+    if(!clearing&&cur){riseT-=dt/(freezeT>0?2.5:1);if(riseT<=0){riseT=riseInterval();pushRow()}}
     if(clearing){clearing.t+=dt;if(clearing.t>=0.35)finishClear()}
     else if(cur){
       dropTimer+=dt*1000;
@@ -479,6 +500,7 @@ function frame(now){
     if(b.life<=0){world.remove(b.m);bursts.splice(i,1)}
   }
   sync(now);
+  $('rb').firstChild.style.width=(state==='play'?Math.max(0,100-riseT/riseInterval()*100):0)+'%';
   $('fz').textContent=freezeT>0?'🧊 减速 '+freezeT.toFixed(1)+'s':'';
   const s=now/1000;
   shake*=Math.pow(0.0005,dt);
@@ -492,7 +514,7 @@ function frame(now){
 setEmoji(true);
 grid=emptyGrid();
 updateHud();
-showMsg('水果消消方块','每次落下 1~3 颗水果,一边着地另一边会继续往下掉\n<b>相邻 3 个以上的同种水果会自动消除</b>\n上方水果会掉落,凑出连锁拿高分\n\n按 空格 或点击按钮开始','开始游戏');
+showMsg('水果消消方块','每次落下 1~3 颗水果,一边着地另一边会继续往下掉\n<b>底部会定时长出新一行,别被顶到顶!</b>\n<b>相邻 3 个以上的同种水果会自动消除</b>\n上方水果会掉落,凑出连锁拿高分\n\n按 空格 或点击按钮开始','开始游戏');
 requestAnimationFrame(frame);
 window.__tetris={get state(){return state},get score(){return score},get grid(){return grid},get chain(){return chain}};
 })();
