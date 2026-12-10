@@ -7,8 +7,8 @@
 <meta name="claude:search" content="A 3D fruit match puzzle built with three.js. Cute round 3D fruit characters with faces fall in small clusters of one to three (pairs, skewers, corners); when one half lands the other keeps falling. Three or more touching fruits of the same kind vanish, the rest drops down and can trigger chain reactions. Pastel candy look with floating bubbles. Includes hold, glowing power-ups (bomb, skewer, ice), combos, sound and themes. Like Puyo Puyo, Columns or a falling-block match-3 puzzle.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap">
 <style>
-  :root{--fg:#6b3a63;--sub:#a1739b;--panel:rgba(255,255,255,.72);--bd:rgba(255,150,200,.45);--tile:rgba(255,255,255,.6);--overlay:rgba(255,235,248,.6)}
-  html,body{margin:0;height:100%;background:linear-gradient(160deg,#ffd9ec 0%,#e3d7ff 55%,#c9ecff 100%);overflow:hidden;font-family:"ZCOOL KuaiLe","Baloo 2","PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);user-select:none;-webkit-user-select:none;touch-action:none}
+  :root{--fg:#6b3a63;--sub:#a1739b;--panel:rgba(255,255,255,.55);--bd:rgba(255,120,180,.55);--tile:rgba(255,255,255,.45);--overlay:rgba(255,210,235,.55)}
+  html,body{margin:0;height:100%;background:linear-gradient(160deg,#ffa8d2 0%,#c3a2ff 55%,#8fd2ff 100%);overflow:hidden;font-family:"ZCOOL KuaiLe","Baloo 2","PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);user-select:none;-webkit-user-select:none;touch-action:none}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block}
   #hud{position:fixed;left:16px;top:16px;width:150px;padding:14px;border-radius:22px;background:var(--panel);border:2px solid var(--bd);box-shadow:0 8px 28px rgba(160,90,160,.18);backdrop-filter:blur(6px)}
   #hud .k{font-size:13px;color:var(--sub);margin-top:10px;letter-spacing:.08em}
@@ -78,18 +78,18 @@ renderer.setClearColor(0x000000,0);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(40,1,0.1,200);
-scene.add(new THREE.HemisphereLight(0xffffff,0xffd0e6,0.85));
-const dl=new THREE.DirectionalLight(0xffffff,0.75);dl.position.set(-6,10,14);scene.add(dl);
+scene.add(new THREE.HemisphereLight(0xffffff,0xc89ad6,0.5));
+const dl=new THREE.DirectionalLight(0xfff2e0,0.7);dl.position.set(-6,10,14);scene.add(dl);
 const pl=new THREE.PointLight(0xffd0a0,0.5,60);pl.position.set(8,-6,10);scene.add(pl);
 
 const world=new THREE.Group();scene.add(world);
 const OX=-(COLS-1)/2, OY=-(ROWS-1)/2;
 const px=x=>x+OX, py=y=>y+OY;
 
-const gridMat=new THREE.LineBasicMaterial({color:0xf6c9de});
-const frameMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.5});
-const edgeMat=new THREE.LineBasicMaterial({color:0xff8fc0});
-const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshBasicMaterial({color:0xfff6fb,transparent:true,opacity:.78}));
+const gridMat=new THREE.LineBasicMaterial({color:0xd68db9});
+const frameMat=new THREE.MeshStandardMaterial({color:0xffb5d6,roughness:.5});
+const edgeMat=new THREE.LineBasicMaterial({color:0xff5fa6});
+const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshBasicMaterial({color:0xf3cfe8,transparent:true,opacity:.62}));
 back.position.z=-0.55;world.add(back);
 {
   const pts=[];
@@ -120,7 +120,7 @@ const sphereGeo=new THREE.SphereGeometry(.46,26,20);
 const leafGeo=new THREE.SphereGeometry(1,12,8);
 const stemGeo=new THREE.CylinderGeometry(.025,.035,.15,8);
 const bodyMats=[null];
-for(let i=1;i<FRUITS.length;i++)bodyMats[i]=new THREE.MeshStandardMaterial({color:FRUITS[i].c,roughness:.42,metalness:0,emissive:FRUITS[i].c,emissiveIntensity:.12});
+for(let i=1;i<FRUITS.length;i++)bodyMats[i]=new THREE.MeshStandardMaterial({color:FRUITS[i].c,roughness:.42,metalness:0,emissive:FRUITS[i].c,emissiveIntensity:.04});
 const M={leaf:new THREE.MeshStandardMaterial({color:0x58c94a,roughness:.5}),stem:new THREE.MeshStandardMaterial({color:0x7b4a2a,roughness:.7}),
   seed:new THREE.MeshStandardMaterial({color:0xffe9a0,roughness:.5}),dblue:new THREE.MeshStandardMaterial({color:0x2d4ea8,roughness:.5}),
   peel:new THREE.MeshStandardMaterial({color:0x8a6038,roughness:.7}),lemon:new THREE.MeshStandardMaterial({color:0xe8b800,roughness:.5})};
@@ -158,12 +158,12 @@ const kiwiTex=canvasTex(256,256,(g,w,h)=>{
   g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#2b2b1a';
   for(let k=0;k<22;k++){const a=k/22*Math.PI*2,r=62+(k%2)*12;g.beginPath();g.ellipse(128+Math.cos(a)*r,128+Math.sin(a)*r,3.2,6.5,a+Math.PI/2,0,7);g.fill()}});
 const FM={
-  apple:new THREE.MeshStandardMaterial({color:0xf03a3a,roughness:.4,emissive:0xf03a3a,emissiveIntensity:.1}),
-  lemon:new THREE.MeshStandardMaterial({color:0xffe44a,roughness:.45,emissive:0xffe44a,emissiveIntensity:.1}),
+  apple:new THREE.MeshStandardMaterial({color:0xf03a3a,roughness:.4,emissive:0xf03a3a,emissiveIntensity:.03}),
+  lemon:new THREE.MeshStandardMaterial({color:0xffe44a,roughness:.45,emissive:0xffe44a,emissiveIntensity:.03}),
   orange:new THREE.MeshStandardMaterial({map:orangeTex,roughness:.55}),
   berry:new THREE.MeshStandardMaterial({map:berryTex,roughness:.45}),
-  grape:new THREE.MeshStandardMaterial({color:0xa855f7,roughness:.35,emissive:0xa855f7,emissiveIntensity:.1}),
-  blue:new THREE.MeshStandardMaterial({color:0x3b6fe8,roughness:.35,emissive:0x3b6fe8,emissiveIntensity:.1}),
+  grape:new THREE.MeshStandardMaterial({color:0xa855f7,roughness:.35,emissive:0xa855f7,emissiveIntensity:.03}),
+  blue:new THREE.MeshStandardMaterial({color:0x3b6fe8,roughness:.35,emissive:0x3b6fe8,emissiveIntensity:.03}),
   kiwiCap:new THREE.MeshStandardMaterial({map:kiwiTex,roughness:.5}),
   gloss:new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.75})
 };
@@ -482,14 +482,14 @@ function sfx(k,n){
   }catch(e){}
 }
 const THEMES=[
-  {name:'糖果',bg:'linear-gradient(160deg,#ffd9ec 0%,#e3d7ff 55%,#c9ecff 100%)',back:0xfff6fb,bo:.78,line:0xf6c9de,frame:0xffffff,edge:0xff8fc0,pl:0xffd0a0,
-   v:{'--fg':'#6b3a63','--sub':'#a1739b','--panel':'rgba(255,255,255,.72)','--bd':'rgba(255,150,200,.45)','--tile':'rgba(255,255,255,.6)','--overlay':'rgba(255,235,248,.6)'}},
+  {name:'糖果',bg:'linear-gradient(160deg,#ffa8d2 0%,#c3a2ff 55%,#8fd2ff 100%)',back:0xf3cfe8,bo:.62,line:0xd68db9,frame:0xffb5d6,edge:0xff5fa6,pl:0xffd0a0,
+   v:{'--fg':'#6b3a63','--sub':'#a1739b','--panel':'rgba(255,255,255,.55)','--bd':'rgba(255,120,180,.55)','--tile':'rgba(255,255,255,.45)','--overlay':'rgba(255,210,235,.55)'}},
   {name:'夜空',bg:'linear-gradient(160deg,#10142b,#2a1f55)',back:0x1a1f45,bo:.85,line:0x343b7a,frame:0x2a3070,edge:0x8f9cff,pl:0x8f9cff,
    v:{'--fg':'#f0f2ff','--sub':'#a3acdf','--panel':'rgba(24,28,60,.72)','--bd':'rgba(130,150,255,.3)','--tile':'rgba(0,0,0,.25)','--overlay':'rgba(5,6,16,.62)'}},
-  {name:'薄荷',bg:'linear-gradient(160deg,#d8fbef,#cdeeff)',back:0xf2fffb,bo:.8,line:0xb9e8dc,frame:0xffffff,edge:0x4fd1b0,pl:0xc8ffe8,
-   v:{'--fg':'#1f5a50','--sub':'#4e8f83','--panel':'rgba(255,255,255,.72)','--bd':'rgba(80,200,170,.45)','--tile':'rgba(255,255,255,.6)','--overlay':'rgba(225,255,246,.6)'}},
-  {name:'夕阳',bg:'linear-gradient(160deg,#ffe3c2,#ffc2c2 60%,#e7b8ff)',back:0xfff7ee,bo:.8,line:0xf5cfb0,frame:0xffffff,edge:0xff9a6a,pl:0xffc080,
-   v:{'--fg':'#74402e','--sub':'#b07a62','--panel':'rgba(255,255,255,.7)','--bd':'rgba(255,150,100,.45)','--tile':'rgba(255,255,255,.6)','--overlay':'rgba(255,238,224,.6)'}}
+  {name:'薄荷',bg:'linear-gradient(160deg,#92ecc9,#8fcbff)',back:0xc4f1e0,bo:.62,line:0x6fc8ae,frame:0x8fe3c8,edge:0x1fb98f,pl:0xc8ffe8,
+   v:{'--fg':'#1f5a50','--sub':'#4e8f83','--panel':'rgba(255,255,255,.55)','--bd':'rgba(40,180,150,.55)','--tile':'rgba(255,255,255,.45)','--overlay':'rgba(200,250,234,.55)'}},
+  {name:'夕阳',bg:'linear-gradient(160deg,#ffc27a,#ff9aa2 60%,#c192ff)',back:0xffdcc0,bo:.62,line:0xe09a6e,frame:0xffb98f,edge:0xff7a45,pl:0xffc080,
+   v:{'--fg':'#74402e','--sub':'#b07a62','--panel':'rgba(255,255,255,.55)','--bd':'rgba(255,120,70,.55)','--tile':'rgba(255,255,255,.45)','--overlay':'rgba(255,220,190,.55)'}}
 ];
 let themeIdx=0;
 function applyTheme(i){
