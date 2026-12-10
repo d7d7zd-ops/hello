@@ -3,30 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>three.js 水果消消方块</title>
-<meta name="claude:search" content="A 3D fruit match puzzle built with three.js. Small clusters of one to three fruits fall (pairs, skewers, corners); when one half lands the other keeps falling. Three or more touching fruits of the same kind vanish, the rest drops down and can trigger chain reactions. Includes hold, glowing power-ups (bomb, skewer, ice), combos, sound and themes. Like Puyo Puyo, Columns or a falling-block match-3 puzzle.">
+<title>three.js 水果消消乐</title>
+<meta name="claude:search" content="A 3D fruit match puzzle built with three.js. Cute round 3D fruit characters with faces fall in small clusters of one to three (pairs, skewers, corners); when one half lands the other keeps falling. Three or more touching fruits of the same kind vanish, the rest drops down and can trigger chain reactions. Pastel candy look with floating bubbles. Includes hold, glowing power-ups (bomb, skewer, ice), combos, sound and themes. Like Puyo Puyo, Columns or a falling-block match-3 puzzle.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap">
 <style>
-  html,body{margin:0;height:100%;background:#0b0d1a;overflow:hidden;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e8ecff;user-select:none;-webkit-user-select:none;touch-action:none}
+  :root{--fg:#6b3a63;--sub:#a1739b;--panel:rgba(255,255,255,.72);--bd:rgba(255,150,200,.45);--tile:rgba(255,255,255,.6);--overlay:rgba(255,235,248,.6)}
+  html,body{margin:0;height:100%;background:linear-gradient(160deg,#ffd9ec 0%,#e3d7ff 55%,#c9ecff 100%);overflow:hidden;font-family:"ZCOOL KuaiLe","Baloo 2","PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);user-select:none;-webkit-user-select:none;touch-action:none}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block}
-  #hud{position:fixed;left:16px;top:16px;width:150px;padding:14px;border-radius:14px;background:rgba(20,24,48,.72);border:1px solid rgba(120,140,255,.25);backdrop-filter:blur(6px)}
-  #hud .k{font-size:12px;color:#8e97c9;margin-top:10px;letter-spacing:.08em}
+  #hud{position:fixed;left:16px;top:16px;width:150px;padding:14px;border-radius:22px;background:var(--panel);border:2px solid var(--bd);box-shadow:0 8px 28px rgba(160,90,160,.18);backdrop-filter:blur(6px)}
+  #hud .k{font-size:13px;color:var(--sub);margin-top:10px;letter-spacing:.08em}
   #hud .k:first-child{margin-top:0}
   #hud .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
-  #next,#hold{display:block;margin-top:6px;background:rgba(0,0,0,.25);border-radius:8px;width:100px;height:100px}
-  #fz{margin-top:8px;font-size:12px;color:#7fe3ff;min-height:16px}
-  #rb{height:5px;margin-top:6px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+  #next,#hold{display:block;margin-top:6px;background:var(--tile);border-radius:16px;width:100px;height:100px}
+  #fz{margin-top:8px;font-size:13px;color:#2aa7d6;min-height:16px}
+  #rb{height:5px;margin-top:6px;background:rgba(160,110,170,.2);border-radius:3px;overflow:hidden}
   #rb i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb36b,#ff4a1f)}
-  #toast{position:fixed;left:0;right:0;top:12%;text-align:center;font-size:34px;font-weight:800;letter-spacing:.06em;pointer-events:none;opacity:0;text-shadow:0 0 22px #8f9cff;z-index:3}
+  #toast{position:fixed;left:0;right:0;top:12%;text-align:center;font-size:34px;font-weight:800;letter-spacing:.06em;pointer-events:none;opacity:0;color:var(--fg);text-shadow:0 0 16px #fff,0 3px 8px rgba(120,60,120,.25);z-index:3}
   #toast.show{animation:tst 1.2s ease-out}
   @keyframes tst{0%{opacity:0;transform:translateY(16px) scale(.8)}15%{opacity:1;transform:scale(1.05)}70%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
-  #help{margin-top:12px;font-size:11px;line-height:1.7;color:#8e97c9}
-  #help b{color:#cfd6ff;font-weight:600}
-  #msg{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(5,6,16,.62);text-align:center;z-index:5}
-  #msg h1{font-size:44px;margin:0 0 8px;letter-spacing:.1em;text-shadow:0 0 24px #6f7dff}
-  #msg p{margin:4px 0;color:#aab3e6;line-height:1.6}
-  #msg button{margin-top:18px;padding:12px 34px;font-size:18px;border:0;border-radius:999px;background:linear-gradient(135deg,#6f7dff,#b06fff);color:#fff;cursor:pointer;box-shadow:0 6px 24px rgba(111,125,255,.5)}
+  #help{margin-top:12px;font-size:11px;line-height:1.7;color:var(--sub)}
+  #help b{color:var(--fg);font-weight:600}
+  #msg{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:var(--overlay);text-align:center;z-index:5}
+  #msg h1{font-size:46px;margin:0 0 8px;letter-spacing:.1em;color:var(--fg);text-shadow:0 0 18px #fff,0 4px 0 rgba(255,255,255,.8)}
+  #msg p{margin:4px 0;color:var(--sub);line-height:1.7;font-size:16px}
+  #msg button{margin-top:18px;padding:12px 34px;font-size:18px;border:0;border-radius:999px;background:linear-gradient(135deg,#ff8fc0,#ffb86b);color:#fff;font-family:inherit;cursor:pointer;box-shadow:0 6px 0 #e86aa0,0 10px 24px rgba(232,106,160,.4)}
   #pad{position:fixed;left:0;right:0;bottom:12px;display:none;justify-content:center;gap:10px;z-index:4}
-  #pad button{width:52px;height:58px;border-radius:50%;border:1px solid rgba(140,155,255,.4);background:rgba(25,30,60,.75);color:#dfe4ff;font-size:22px}
+  #pad button{width:52px;height:58px;border-radius:50%;border:2px solid var(--bd);background:var(--panel);color:var(--fg);font-size:22px}
   @media (pointer:coarse){#pad{display:flex}#help{display:none}}
   @media (max-width:640px){#hud{width:104px;padding:10px;left:8px;top:8px}#hud .v{font-size:18px}#next,#hold{width:70px;height:70px}}
 </style>
@@ -42,10 +44,10 @@
   <div class="k">暂存 (C)</div><canvas id="hold" width="100" height="100"></canvas>
   <div id="fz"></div>
   <div class="k">新一行上涨</div><div id="rb"><i></i></div>
-  <div id="help"><b>←/→</b> 移动　<b>↑/X</b> 旋转<br><b>Z</b> 逆时针　<b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C/Shift</b> 暂存　<b>P</b> 暂停<br><b>T</b> 主题　<b>F</b> 水果/色块　<b>M</b> 静音<br><span style="color:#ffb36b">🔴红圈=爆炸　🟡黄圈=整列清除<br>🔵蓝圈=时间减速</span></div>
+  <div id="help"><b>←/→</b> 移动　<b>↑/X</b> 旋转<br><b>Z</b> 逆时针　<b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C/Shift</b> 暂存　<b>P</b> 暂停<br><b>T</b> 换主题　<b>M</b> 静音<br><span style="color:#e07a3c">🔴红圈=爆炸　🟡黄圈=整列清除<br>🔵蓝圈=时间减速</span></div>
 </div>
 <div id="toast"></div>
-<div id="msg"><h1 id="mt">水果消消方块</h1><p id="ms"></p><button id="mb">开始游戏</button></div>
+<div id="msg"><h1 id="mt">水果消消乐</h1><p id="ms"></p><button id="mb">开始游戏</button></div>
 <div id="pad">
   <button data-a="hold">⇄</button><button data-a="left">◀</button><button data-a="rot">⟳</button><button data-a="down">▼</button><button data-a="right">▶</button><button data-a="drop">⤓</button>
 </div>
@@ -71,24 +73,23 @@ const hex=c=>'#'+c.toString(16).padStart(6,'0');
 
 /* ---------- three.js scene ---------- */
 const canvas=document.getElementById('c');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setClearColor(0x000000,0);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x0b0d1a);
-scene.fog=new THREE.Fog(0x0b0d1a,30,70);
 const camera=new THREE.PerspectiveCamera(40,1,0.1,200);
-scene.add(new THREE.AmbientLight(0xffffff,0.6));
-const dl=new THREE.DirectionalLight(0xffffff,0.9);dl.position.set(-6,10,14);scene.add(dl);
-const pl=new THREE.PointLight(0x7f8cff,0.8,60);pl.position.set(8,-6,10);scene.add(pl);
+scene.add(new THREE.HemisphereLight(0xffffff,0xffd0e6,0.85));
+const dl=new THREE.DirectionalLight(0xffffff,0.75);dl.position.set(-6,10,14);scene.add(dl);
+const pl=new THREE.PointLight(0xffd0a0,0.5,60);pl.position.set(8,-6,10);scene.add(pl);
 
 const world=new THREE.Group();scene.add(world);
 const OX=-(COLS-1)/2, OY=-(ROWS-1)/2;
 const px=x=>x+OX, py=y=>y+OY;
 
-const gridMat=new THREE.LineBasicMaterial({color:0x252b55});
-const frameMat=new THREE.MeshStandardMaterial({color:0x1b2150,metalness:.3,roughness:.6});
-const edgeMat=new THREE.LineBasicMaterial({color:0x7f8cff});
-const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshBasicMaterial({color:0x10142b}));
+const gridMat=new THREE.LineBasicMaterial({color:0xf6c9de});
+const frameMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.5});
+const edgeMat=new THREE.LineBasicMaterial({color:0xff8fc0});
+const back=new THREE.Mesh(new THREE.PlaneGeometry(COLS,ROWS),new THREE.MeshBasicMaterial({color:0xfff6fb,transparent:true,opacity:.78}));
 back.position.z=-0.55;world.add(back);
 {
   const pts=[];
@@ -101,66 +102,117 @@ back.position.z=-0.55;world.add(back);
   const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(COLS+0.1,ROWS+0.1,1.1)),edgeMat);
   edge.position.z=-0.05;world.add(edge);
 }
-const stars=(()=>{
-  const n=220,a=new Float32Array(n*3);
-  for(let i=0;i<n;i++){a[i*3]=(Math.random()-.5)*60;a[i*3+1]=(Math.random()-.5)*40;a[i*3+2]=-4-Math.random()*20}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));
-  const p=new THREE.Points(g,new THREE.PointsMaterial({color:0x9aa6ff,size:.12,transparent:true,opacity:.6}));
-  scene.add(p);return p;
-})();
+const bubbles=[];
+{
+  const geo=new THREE.SphereGeometry(1,14,10),cols=[0xffffff,0xffc2dd,0xc6e6ff,0xfff0b3,0xd9c8ff];
+  for(let i=0;i<36;i++){
+    const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:cols[i%cols.length],transparent:true,opacity:.28+Math.random()*.25}));
+    m.scale.setScalar(.2+Math.random()*.55);
+    m.position.set((Math.random()-.5)*46,(Math.random()-.5)*30,-3-Math.random()*14);
+    m.userData.sp=.15+Math.random()*.4;m.userData.ph=Math.random()*6;
+    scene.add(m);bubbles.push(m);
+  }
+}
 
-const cubeGeo=new THREE.BoxGeometry(0.93,0.93,0.93);
-/* ---- fruit materials (emoji textures) ---- */
-let emojiMode=true;
 const FONT='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-function emojiTex(e,bg){
+const emojiMode=true;
+const sphereGeo=new THREE.SphereGeometry(.46,26,20);
+const leafGeo=new THREE.SphereGeometry(1,12,8);
+const stemGeo=new THREE.CylinderGeometry(.025,.035,.15,8);
+const bodyMats=[null];
+for(let i=1;i<FRUITS.length;i++)bodyMats[i]=new THREE.MeshStandardMaterial({color:FRUITS[i].c,roughness:.42,metalness:0,emissive:FRUITS[i].c,emissiveIntensity:.12});
+const M={leaf:new THREE.MeshStandardMaterial({color:0x58c94a,roughness:.5}),stem:new THREE.MeshStandardMaterial({color:0x7b4a2a,roughness:.7}),
+  seed:new THREE.MeshStandardMaterial({color:0xffe9a0,roughness:.5}),dblue:new THREE.MeshStandardMaterial({color:0x2d4ea8,roughness:.5}),
+  peel:new THREE.MeshStandardMaterial({color:0x8a6038,roughness:.7}),lemon:new THREE.MeshStandardMaterial({color:0xe8b800,roughness:.5})};
+// 脸:一张带透明度的贴图,只用一个面片,省资源
+function faceTex(happy){
   const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
-  g.fillStyle=bg;g.fillRect(0,0,128,128);
-  g.fillStyle='rgba(255,255,255,.18)';g.fillRect(0,0,128,10);
-  g.font='84px '+FONT;g.textAlign='center';g.textBaseline='middle';
-  g.fillText(e,64,70);
+  g.fillStyle='rgba(255,105,140,.55)';
+  g.beginPath();g.ellipse(24,80,13,8,0,0,7);g.fill();g.beginPath();g.ellipse(104,80,13,8,0,0,7);g.fill();
+  g.strokeStyle=g.fillStyle='#3a2330';g.lineCap='round';
+  if(!happy){
+    g.beginPath();g.ellipse(42,56,8,11,0,0,7);g.fill();g.beginPath();g.ellipse(86,56,8,11,0,0,7);g.fill();
+    g.fillStyle='#fff';g.beginPath();g.arc(45,51,3.4,0,7);g.fill();g.beginPath();g.arc(89,51,3.4,0,7);g.fill();
+    g.strokeStyle='#3a2330';g.lineWidth=4;g.beginPath();g.arc(64,72,10,.15*Math.PI,.85*Math.PI);g.stroke();
+  }else{
+    g.lineWidth=5;g.beginPath();g.arc(42,64,10,Math.PI,2*Math.PI);g.stroke();g.beginPath();g.arc(86,64,10,Math.PI,2*Math.PI);g.stroke();
+    g.fillStyle='#c2415b';g.beginPath();g.arc(64,74,12,0,Math.PI);g.fill();
+  }
   const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
 }
-const mats=[null],fruitTex=[null];
-for(let i=1;i<FRUITS.length;i++)mats[i]=new THREE.MeshStandardMaterial({color:FRUITS[i].c,emissive:FRUITS[i].c,emissiveIntensity:.28,metalness:.2,roughness:.4});
-function setEmoji(on){
-  emojiMode=on;
-  for(let i=1;i<FRUITS.length;i++){
-    const m=mats[i];
-    if(on){
-      if(!fruitTex[i])fruitTex[i]=emojiTex(FRUITS[i].e,hex(FRUITS[i].c)+'88');
-      m.map=fruitTex[i];m.color.setHex(0xffffff);m.emissive.setHex(0x222222);m.emissiveIntensity=.5;
-    }else{m.map=null;m.color.setHex(FRUITS[i].c);m.emissive.setHex(FRUITS[i].c);m.emissiveIntensity=.28}
-    m.needsUpdate=true;
+const faceNormal=new THREE.MeshBasicMaterial({map:faceTex(false),transparent:true,depthWrite:false});
+const faceHappy=new THREE.MeshBasicMaterial({map:faceTex(true),transparent:true,depthWrite:false});
+const faceGeo=new THREE.PlaneGeometry(.74,.74);
+function part(geo,mat,x,y,z,sx,sy,sz,rz){
+  const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.z=rz||0;return m}
+function buildFruit(i){
+  const g=new THREE.Group(),bm=bodyMats[i];
+  const leaf=(x,y,r)=>part(leafGeo,M.leaf,x,y,0,.15,.06,.09,r);
+  let fy=0;
+  if(i===1){ // 苹果
+    g.add(part(sphereGeo,bm,0,0,0,1,.94,.96));
+    const st=part(stemGeo,M.stem,0,.47,0,1,1,1,.2);g.add(st);g.add(leaf(.13,.5,.5));
+  }else if(i===2){ // 柠檬
+    g.add(part(sphereGeo,bm,0,0,0,1.1,.9,.92));
+    g.add(part(leafGeo,M.lemon,-.52,0,0,.08,.07,.07));g.add(part(leafGeo,M.lemon,.52,0,0,.08,.07,.07));
+    g.add(leaf(0,.43,.3));
+  }else if(i===3){ // 奇异果
+    g.add(part(sphereGeo,bm,0,0,0,1,.96,.96));
+    g.add(part(sphereGeo,M.peel,0,.4,0,.52,.2,.52));g.add(leaf(.1,.52,.4));
+  }else if(i===4){ // 葡萄
+    g.add(part(sphereGeo,bm,0,0,0,.95,1,.95));
+    g.add(part(sphereGeo,bm,-.34,-.3,-.08,.42,.42,.42));g.add(part(sphereGeo,bm,.34,-.3,-.08,.42,.42,.42));
+    g.add(part(stemGeo,M.stem,0,.48,0,1,1,1,-.15));g.add(leaf(-.13,.5,-.5));
+  }else if(i===5){ // 橙子
+    g.add(part(sphereGeo,bm,0,0,0,1,.96,.98));
+    g.add(part(leafGeo,M.leaf,0,.45,0,.07,.05,.07));g.add(leaf(.12,.47,.4));
+  }else if(i===6){ // 草莓
+    fy=-.03;
+    g.add(part(sphereGeo,bm,0,-.02,0,.95,1.04,.95));
+    g.add(leaf(0,.47,0));g.add(leaf(-.13,.44,.6));g.add(leaf(.13,.44,-.6));
+    for(const [x,y,z] of [[-.36,0,.28],[.36,0,.28],[-.3,-.28,.2],[.3,-.28,.2],[0,-.4,.22],[-.2,.3,.28],[.2,.3,.28]])g.add(part(leafGeo,M.seed,x,y,z,.025,.04,.02));
+  }else{ // 蓝莓
+    g.add(part(sphereGeo,bm,0,0,0,1,.96,.96));
+    const r=new THREE.Mesh(new THREE.TorusGeometry(.09,.03,8,14),M.dblue);r.position.set(0,.44,0);r.rotation.x=Math.PI/2;g.add(r);
+    g.add(part(leafGeo,M.dblue,0,.44,0,.04,.04,.04));
   }
-  if(nextPiece){drawPiece('next',nextPiece.base);if(holdPiece)drawPiece('hold',holdPiece.base)}
+  const face=new THREE.Mesh(faceGeo,faceNormal);face.position.set(0,fy-.01,.475);face.name='face';g.add(face);
+  g.scale.setScalar(1.12);
+  return g;
 }
-const flashMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.9});
-const ghostMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.14});
-const ghostEdgeGeo=new THREE.EdgesGeometry(cubeGeo);
+const fruitTpl=[null];for(let i=1;i<FRUITS.length;i++)fruitTpl[i]=buildFruit(i);
+function newSlot(x,y){const g=new THREE.Group();g.position.set(px(x),py(y),0);g.visible=false;world.add(g);return g}
+function setCell(g,v){
+  if(g.userData.v!==v){
+    g.userData.v=v;while(g.children.length)g.remove(g.children[0]);
+    if(v){const f=fruitTpl[v].clone(true);g.add(f);g.userData.face=f.getObjectByName('face')}
+    g.userData.happy=false;
+  }
+}
+function setFace(g,happy){
+  if(g.userData.happy!==happy&&g.userData.face){g.userData.face.material=happy?faceHappy:faceNormal;g.userData.happy=happy}
+}
+const ghostMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.45});
+const ghostGeo=new THREE.SphereGeometry(.3,14,10);
 
-const cellMesh=[];
-for(let y=0;y<ROWS;y++){cellMesh[y]=[];for(let x=0;x<COLS;x++){
-  const m=new THREE.Mesh(cubeGeo,mats[1]);m.position.set(px(x),py(y),0);m.visible=false;world.add(m);cellMesh[y][x]=m;
-}}
-const curMesh=[],ghostMesh=[];
+const cellG=[];
+for(let y=0;y<ROWS;y++){cellG[y]=[];for(let x=0;x<COLS;x++)cellG[y][x]=newSlot(x,y)}
+const curG=[],ghostMesh=[];
 for(let i=0;i<4;i++){
-  const m=new THREE.Mesh(cubeGeo,mats[1]);m.visible=false;world.add(m);curMesh.push(m);
-  const g=new THREE.Mesh(cubeGeo,ghostMat);g.visible=false;
-  g.add(new THREE.LineSegments(ghostEdgeGeo,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.45})));
-  world.add(g);ghostMesh.push(g);
+  curG.push(newSlot(0,0));
+  const g=new THREE.Mesh(ghostGeo,ghostMat);g.visible=false;world.add(g);ghostMesh.push(g);
 }
-// power-up halo around the special cell
-const haloMat=new THREE.MeshBasicMaterial({color:0xff4a1f,wireframe:true,transparent:true,opacity:.9});
-const halo=new THREE.Mesh(new THREE.BoxGeometry(1.25,1.25,1.25),haloMat);halo.visible=false;world.add(halo);
+// 特效圈:围在特殊水果外
+const haloMat=new THREE.MeshBasicMaterial({color:0xff4a1f,transparent:true,opacity:.9});
+const halo=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,10,32),haloMat);halo.visible=false;world.add(halo);
 
 const bursts=[];
-const burstGeo=new THREE.BoxGeometry(.28,.28,.28);
+const burstGeoS=new THREE.SphereGeometry(.13,8,6);
 function burstCell(x,y,v){
-  for(let i=0;i<3;i++){
-    const m=new THREE.Mesh(burstGeo,v?mats[v]:flashMat);
+  for(let i=0;i<4;i++){
+    const m=new THREE.Mesh(burstGeoS,bodyMats[v]||M.seed);
     m.position.set(px(x),py(y),0);world.add(m);
-    bursts.push({m,v:new THREE.Vector3((Math.random()-.5)*6,(Math.random()-.2)*6,Math.random()*6),life:.7});
+    bursts.push({m,v:new THREE.Vector3((Math.random()-.5)*7,(Math.random()-.1)*7,Math.random()*6),life:.8});
   }
 }
 
@@ -245,10 +297,9 @@ function drawPiece(id,cells){
   g.font='20px '+FONT;g.textAlign='center';g.textBaseline='middle';
   for(const q of cells){
     const f=FRUITS[q.v%10],X=ox+(q.dx-minX)*u,Y=oy+(maxY-q.dy)*u,p=Math.floor(q.v/10);
-    g.fillStyle=hex(f.c);g.fillRect(X+1,Y+1,u-2,u-2);
-    g.fillStyle='rgba(255,255,255,.25)';g.fillRect(X+1,Y+1,u-2,4);
-    if(emojiMode){g.fillStyle='#000';g.fillText(f.e,X+u/2,Y+u/2+1)}
-    if(p){g.strokeStyle=hex(PWCOL[PWNAME[p]]);g.lineWidth=2.5;g.strokeRect(X+1.5,Y+1.5,u-3,u-3)}
+    g.fillStyle=hex(f.c)+'55';g.beginPath();g.arc(X+u/2,Y+u/2,u/2-1,0,7);g.fill();
+    g.fillStyle='#000';g.fillText(f.e,X+u/2,Y+u/2+1);
+    if(p){g.strokeStyle=hex(PWCOL[PWNAME[p]]);g.lineWidth=3;g.beginPath();g.arc(X+u/2,Y+u/2,u/2,0,7);g.stroke()}
   }
 }
 
@@ -401,17 +452,22 @@ function sfx(k,n){
   }catch(e){}
 }
 const THEMES=[
-  {bg:0x0b0d1a,back:0x10142b,line:0x252b55,frame:0x1b2150,edge:0x7f8cff,pl:0x7f8cff,css:'#0b0d1a'},
-  {bg:0x1a0b14,back:0x2b1020,line:0x55253a,frame:0x50201f,edge:0xff8a5f,pl:0xff7a59,css:'#1a0b14'},
-  {bg:0x06161a,back:0x0b2a2e,line:0x1f5559,frame:0x14474a,edge:0x5ff0d0,pl:0x4fe3c1,css:'#06161a'},
-  {bg:0x000000,back:0x07070a,line:0x1c1c24,frame:0x111116,edge:0xaaaaaa,pl:0xffffff,css:'#000'}
+  {name:'糖果',bg:'linear-gradient(160deg,#ffd9ec 0%,#e3d7ff 55%,#c9ecff 100%)',back:0xfff6fb,bo:.78,line:0xf6c9de,frame:0xffffff,edge:0xff8fc0,pl:0xffd0a0,
+   v:{'--fg':'#6b3a63','--sub':'#a1739b','--panel':'rgba(255,255,255,.72)','--bd':'rgba(255,150,200,.45)','--tile':'rgba(255,255,255,.6)','--overlay':'rgba(255,235,248,.6)'}},
+  {name:'夜空',bg:'linear-gradient(160deg,#10142b,#2a1f55)',back:0x1a1f45,bo:.85,line:0x343b7a,frame:0x2a3070,edge:0x8f9cff,pl:0x8f9cff,
+   v:{'--fg':'#f0f2ff','--sub':'#a3acdf','--panel':'rgba(24,28,60,.72)','--bd':'rgba(130,150,255,.3)','--tile':'rgba(0,0,0,.25)','--overlay':'rgba(5,6,16,.62)'}},
+  {name:'薄荷',bg:'linear-gradient(160deg,#d8fbef,#cdeeff)',back:0xf2fffb,bo:.8,line:0xb9e8dc,frame:0xffffff,edge:0x4fd1b0,pl:0xc8ffe8,
+   v:{'--fg':'#1f5a50','--sub':'#4e8f83','--panel':'rgba(255,255,255,.72)','--bd':'rgba(80,200,170,.45)','--tile':'rgba(255,255,255,.6)','--overlay':'rgba(225,255,246,.6)'}},
+  {name:'夕阳',bg:'linear-gradient(160deg,#ffe3c2,#ffc2c2 60%,#e7b8ff)',back:0xfff7ee,bo:.8,line:0xf5cfb0,frame:0xffffff,edge:0xff9a6a,pl:0xffc080,
+   v:{'--fg':'#74402e','--sub':'#b07a62','--panel':'rgba(255,255,255,.7)','--bd':'rgba(255,150,100,.45)','--tile':'rgba(255,255,255,.6)','--overlay':'rgba(255,238,224,.6)'}}
 ];
 let themeIdx=0;
 function applyTheme(i){
   const t=THEMES[i];
-  scene.background.setHex(t.bg);scene.fog.color.setHex(t.bg);back.material.color.setHex(t.back);
+  back.material.color.setHex(t.back);back.material.opacity=t.bo;
   gridMat.color.setHex(t.line);frameMat.color.setHex(t.frame);edgeMat.color.setHex(t.edge);pl.color.setHex(t.pl);
-  document.body.style.background=t.css;
+  document.body.style.background=t.bg;
+  for(const k in t.v)document.documentElement.style.setProperty(k,t.v[k]);
 }
 
 /* ---------- input ---------- */
@@ -430,8 +486,7 @@ addEventListener('keydown',e=>{
     case 'ArrowUp':case 'x':case 'X':case 'w':case 'W':if(!e.repeat)turn(1);break;
     case 'z':case 'Z':if(!e.repeat)turn(-1);break;
     case 'c':case 'C':case 'Shift':if(!e.repeat)hold();break;
-    case 't':case 'T':if(!e.repeat){themeIdx=(themeIdx+1)%THEMES.length;applyTheme(themeIdx)}break;
-    case 'f':case 'F':if(!e.repeat){setEmoji(!emojiMode);toast(emojiMode?'🍎 水果模式':'🟥 色块模式')}break;
+    case 't':case 'T':if(!e.repeat){themeIdx=(themeIdx+1)%THEMES.length;applyTheme(themeIdx);toast('🎨 '+THEMES[themeIdx].name)}break;
     case 'm':case 'M':if(!e.repeat){muted=!muted;toast(muted?'🔇 静音':'🔊 声音开')}break;
   }
 });
@@ -450,29 +505,32 @@ document.querySelectorAll('#pad button').forEach(b=>{
 /* ---------- render / loop ---------- */
 function sync(t){
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
-    const m=cellMesh[y][x],v=grid&&grid[y][x];
-    if(v){
-      m.visible=true;m.material=mats[v];m.scale.setScalar(1);
-      if(clearing&&clearing.set.has(y*COLS+x)){
-        const p=Math.min(1,clearing.t/0.3),s=1+.25*Math.sin(p*Math.PI)-p;
-        m.material=(Math.floor(clearing.t*30)%2)?flashMat:mats[v];m.scale.setScalar(Math.max(.01,s));
-      }
-    }else m.visible=false;
+    const g=cellG[y][x],v=grid&&grid[y][x];
+    if(!v){g.visible=false;continue}
+    g.visible=true;setCell(g,v);
+    let s=1,sx=1,sy=1,ry=0,happy=false;
+    if(clearing&&clearing.set.has(y*COLS+x)){
+      const p=Math.min(1,clearing.t/0.3);
+      happy=true;s=Math.max(.01,1+.25*Math.sin(p*Math.PI)-p);ry=p*Math.PI*2;
+    }else{const b=Math.sin(t/350+x*.7+y*1.3)*.03;sx=1+b;sy=1-b}
+    g.scale.set(s*sx,s*sy,s*sx);g.rotation.y=ry;setFace(g,happy);
   }
   halo.visible=false;
   if(cur&&state!=='ready'){
     const cs=cellsOf(cur.m,cur.x,cur.y),gy=ghostY(),gs=cellsOf(cur.m,cur.x,gy);
     for(let i=0;i<4;i++){
-      if(i>=cs.length){curMesh[i].visible=false;ghostMesh[i].visible=false;continue}
+      const g=curG[i];
+      if(i>=cs.length){g.visible=false;ghostMesh[i].visible=false;continue}
       const [x,y,v]=cs[i],p=Math.floor(v/10);
-      curMesh[i].visible=y<ROWS;curMesh[i].material=mats[v%10];curMesh[i].position.set(px(x),py(y),0);
+      g.visible=y<ROWS;setCell(g,v%10);setFace(g,false);g.position.set(px(x),py(y),0);
+      const b=Math.sin(t/180+i)*.04;g.scale.set(1+b,1-b,1+b);g.rotation.y=Math.sin(t/420+i)*.3;
       if(p&&y<ROWS){
         halo.visible=true;halo.position.set(px(x),py(y),0);haloMat.color.setHex(PWCOL[PWNAME[p]]);
-        halo.rotation.set(t/500,t/400,0);halo.scale.setScalar(1+.12*Math.sin(t/120));
+        halo.rotation.set(Math.PI/2.6+Math.sin(t/300)*.3,t/600,0);halo.scale.setScalar(1+.1*Math.sin(t/120));
       }
       const [gx,gyy]=gs[i];ghostMesh[i].visible=gy!==cur.y;ghostMesh[i].position.set(px(gx),py(gyy),0);
     }
-  }else{curMesh.forEach(m=>m.visible=false);ghostMesh.forEach(m=>m.visible=false)}
+  }else{curG.forEach(m=>m.visible=false);ghostMesh.forEach(m=>m.visible=false)}
 }
 
 let last=performance.now();
@@ -506,12 +564,11 @@ function frame(now){
   shake*=Math.pow(0.0005,dt);
   camera.position.set(Math.sin(s*.35)*1.6+(Math.random()-.5)*shake,-3.2+camera.userData.shift+(Math.random()-.5)*shake,camera.userData.z);
   camera.lookAt(0,camera.userData.shift*0.4,0);
-  stars.rotation.z=Math.sin(s*.05)*.1;
+  for(const b of bubbles){b.position.y+=b.userData.sp*dt;b.position.x+=Math.sin(s*.5+b.userData.ph)*dt*.2;if(b.position.y>16)b.position.y=-16}
   renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
 
-setEmoji(true);
 grid=emptyGrid();
 updateHud();
 showMsg('水果消消方块','每次落下 1~3 颗水果,一边着地另一边会继续往下掉\n<b>底部会定时长出新一行,别被顶到顶!</b>\n<b>相邻 3 个以上的同种水果会自动消除</b>\n上方水果会掉落,凑出连锁拿高分\n\n按 空格 或点击按钮开始','开始游戏');
