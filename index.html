@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>three.js 水果消消方块</title>
-<meta name="claude:search" content="A 3D fruit match puzzle built with three.js. Tetris-style pieces fall, but each block is made of different fruits; three or more touching fruits of the same kind vanish, the rest drops down and can trigger chain reactions. Includes hold, glowing power-ups (bomb, skewer, ice), combos, sound and themes. Like a Tetris and Puyo Puyo or Columns hybrid.">
+<meta name="claude:search" content="A 3D fruit match puzzle built with three.js. Small clusters of one to three fruits fall (pairs, skewers, corners); when one half lands the other keeps falling. Three or more touching fruits of the same kind vanish, the rest drops down and can trigger chain reactions. Includes hold, glowing power-ups (bomb, skewer, ice), combos, sound and themes. Like Puyo Puyo, Columns or a falling-block match-3 puzzle.">
 <style>
   html,body{margin:0;height:100%;background:#0b0d1a;overflow:hidden;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e8ecff;user-select:none;-webkit-user-select:none;touch-action:none}
   #c{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -51,16 +51,13 @@
 <script>
 (function(){
 const COLS=10, ROWS=16, MIN_MATCH=3;
+// 水果串:每个形状是相对枢轴的格子偏移,权重决定出现概率
 const SHAPES={
-  I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
-  O:[[1,1],[1,1]],
-  T:[[0,1,0],[1,1,1],[0,0,0]],
-  S:[[0,1,1],[1,1,0],[0,0,0]],
-  Z:[[1,1,0],[0,1,1],[0,0,0]],
-  J:[[1,0,0],[1,1,1],[0,0,0]],
-  L:[[0,0,1],[1,1,1],[0,0,0]]
+  pair:{w:45,c:[[0,0],[0,1]]},
+  tri:{w:25,c:[[0,0],[1,0],[0,1]]},
+  skewer:{w:18,c:[[0,-1],[0,0],[0,1]]},
+  one:{w:12,c:[[0,0]]}
 };
-const KEYS=Object.keys(SHAPES);
 // 水果:值 1..6;格子数值 = 水果 + 10*特效(1 爆炸,2 整列,3 减速)
 const FRUITS=[null,
   {e:'🍎',n:'苹果',c:0xef4444},{e:'🍋',n:'柠檬',c:0xfacc15},{e:'🥝',n:'奇异果',c:0x65c728},
@@ -184,35 +181,29 @@ const $=id=>document.getElementById(id);
 const emptyGrid=()=>Array.from({length:ROWS},()=>Array(COLS).fill(0));
 
 function takeKey(){
-  if(!bag||!bag.length){bag=KEYS.slice();for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}}
-  return bag.pop();
+  let r=Math.random()*100;
+  for(const k in SHAPES){r-=SHAPES[k].w;if(r<0)return k}
+  return 'pair';
 }
 function fruitCount(){return Math.min(6,4+Math.floor((level-1)/3))}
 function makePiece(key){
   const nf=fruitCount();
-  const base=SHAPES[key].map(r=>r.map(v=>v?1+Math.floor(Math.random()*nf):0));
-  if(Math.random()<0.15){
-    const cells=[];base.forEach((r,i)=>r.forEach((v,j)=>{if(v)cells.push([i,j])}));
-    const [i,j]=cells[Math.floor(Math.random()*cells.length)];
-    base[i][j]+=10*(1+Math.floor(Math.random()*3));
-  }
-  return {key,base};
+  const cells=SHAPES[key].c.map(([dx,dy])=>({dx,dy,v:1+Math.floor(Math.random()*nf)}));
+  if(Math.random()<0.15)cells[Math.floor(Math.random()*cells.length)].v+=10*(1+Math.floor(Math.random()*3));
+  return {key,base:cells};
 }
-function rotate(m,dir){const n=m.length,r=m.map(()=>Array(n).fill(0));
-  for(let i=0;i<n;i++)for(let j=0;j<n;j++){if(dir>0)r[j][n-1-i]=m[i][j];else r[n-1-j][i]=m[i][j]}return r}
-function collide(m,x,y){const n=m.length;
-  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c]){
-    const gx=x+c,gy=y+(n-1-r);
+function rotate(cells,dir){return cells.map(c=>dir>0?{dx:c.dy,dy:-c.dx,v:c.v}:{dx:-c.dy,dy:c.dx,v:c.v})}
+function collide(cells,x,y){
+  for(const c of cells){
+    const gx=x+c.dx,gy=y+c.dy;
     if(gx<0||gx>=COLS||gy<0)return true;
     if(gy<ROWS&&grid[gy][gx])return true;
   }return false}
-function cellsOf(m,x,y){const n=m.length,o=[];
-  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(m[r][c])o.push([x+c,y+(n-1-r),m[r][c]]);return o}
+function cellsOf(cells,x,y){return cells.map(c=>[x+c.dx,y+c.dy,c.v])}
 
 function spawn(p){
   if(!p){p=nextPiece||makePiece(takeKey());nextPiece=makePiece(takeKey())}
-  const m=p.base.map(r=>r.slice());
-  cur={key:p.key,base:p.base,m,x:Math.floor((COLS-m.length)/2),y:ROWS-(p.key==='I'?3:m.length)};
+  cur={key:p.key,base:p.base,m:p.base.map(c=>({...c})),x:Math.floor(COLS/2)-1,y:ROWS-2};
   canHold=true;lockDelay=0;dropTimer=0;
   drawPiece('next',nextPiece.base);
   if(collide(cur.m,cur.x,cur.y))gameOver();
@@ -226,26 +217,26 @@ function reset(){
 function interval(){return Math.max(80,800*Math.pow(0.85,level-1))*(freezeT>0?2.5:1)}
 function updateHud(){$('score').textContent=score;$('level').textContent=level;$('lines').textContent=eliminated;$('best').textContent=best}
 
-function drawPiece(id,m){
+function drawPiece(id,cells){
   const c=$(id),g=c.getContext('2d');g.clearRect(0,0,100,100);
-  let minR=9,maxR=-1,minC=9,maxC=-1;
-  m.forEach((row,r)=>row.forEach((v,cc)=>{if(v){minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,cc);maxC=Math.max(maxC,cc)}}));
-  const w=maxC-minC+1,h=maxR-minR+1,u=22,ox=(100-w*u)/2,oy=(100-h*u)/2;
-  g.font='17px '+FONT;g.textAlign='center';g.textBaseline='middle';
-  m.forEach((row,r)=>row.forEach((v,cc)=>{if(v){
-    const f=FRUITS[v%10],X=ox+(cc-minC)*u,Y=oy+(r-minR)*u,p=Math.floor(v/10);
+  const xs=cells.map(q=>q.dx),ys=cells.map(q=>q.dy);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const u=26,ox=(100-(maxX-minX+1)*u)/2,oy=(100-(maxY-minY+1)*u)/2;
+  g.font='20px '+FONT;g.textAlign='center';g.textBaseline='middle';
+  for(const q of cells){
+    const f=FRUITS[q.v%10],X=ox+(q.dx-minX)*u,Y=oy+(maxY-q.dy)*u,p=Math.floor(q.v/10);
     g.fillStyle=hex(f.c);g.fillRect(X+1,Y+1,u-2,u-2);
     g.fillStyle='rgba(255,255,255,.25)';g.fillRect(X+1,Y+1,u-2,4);
     if(emojiMode){g.fillStyle='#000';g.fillText(f.e,X+u/2,Y+u/2+1)}
     if(p){g.strokeStyle=hex(PWCOL[PWNAME[p]]);g.lineWidth=2.5;g.strokeRect(X+1.5,Y+1.5,u-3,u-3)}
-  }}));
+  }
 }
 
 function move(dx){if(state!=='play'||clearing)return;if(!collide(cur.m,cur.x+dx,cur.y)){cur.x+=dx;lockDelay=0;sfx('move')}}
 function turn(dir){
-  if(state!=='play'||clearing||cur.key==='O')return;
+  if(state!=='play'||clearing||cur.m.length<2)return;
   const r=rotate(cur.m,dir);
-  for(const [kx,ky] of [[0,0],[-1,0],[1,0],[0,1],[-2,0],[2,0],[-1,1],[1,1],[0,-1]]){
+  for(const [kx,ky] of [[0,0],[-1,0],[1,0],[0,1],[0,-1],[-1,1],[1,1],[0,2]]){
     if(!collide(r,cur.x+kx,cur.y+ky)){cur.m=r;cur.x+=kx;cur.y+=ky;lockDelay=0;sfx('rot');return}
   }
 }
@@ -294,6 +285,7 @@ function lock(){
   let extra=0;
   for(const [x,y,v] of cs){const p=Math.floor(v/10);if(p)extra+=applyPower(PWNAME[p],x,y)}
   score+=extra;
+  for(let c=0;c<COLS;c++)collapse(c);
   cur=null;chain=0;
   resolve();
 }
@@ -451,6 +443,7 @@ function sync(t){
   if(cur&&state!=='ready'){
     const cs=cellsOf(cur.m,cur.x,cur.y),gy=ghostY(),gs=cellsOf(cur.m,cur.x,gy);
     for(let i=0;i<4;i++){
+      if(i>=cs.length){curMesh[i].visible=false;ghostMesh[i].visible=false;continue}
       const [x,y,v]=cs[i],p=Math.floor(v/10);
       curMesh[i].visible=y<ROWS;curMesh[i].material=mats[v%10];curMesh[i].position.set(px(x),py(y),0);
       if(p&&y<ROWS){
@@ -499,7 +492,7 @@ function frame(now){
 setEmoji(true);
 grid=emptyGrid();
 updateHud();
-showMsg('水果消消方块','方块由不同水果组成,落地后\n<b>相邻 3 个以上的同种水果会自动消除</b>\n上方水果会掉落,凑出连锁拿高分\n\n按 空格 或点击按钮开始','开始游戏');
+showMsg('水果消消方块','每次落下 1~3 颗水果,一边着地另一边会继续往下掉\n<b>相邻 3 个以上的同种水果会自动消除</b>\n上方水果会掉落,凑出连锁拿高分\n\n按 空格 或点击按钮开始','开始游戏');
 requestAnimationFrame(frame);
 window.__tetris={get state(){return state},get score(){return score},get grid(){return grid},get chain(){return chain}};
 })();
