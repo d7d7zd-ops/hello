@@ -182,7 +182,7 @@ const T={
   flesh:new THREE.MeshPhysicalMaterial({color:lin(0xf2384f),roughness:.85}),
   seedK:new THREE.MeshStandardMaterial({color:lin(0x120c0a),roughness:.7})
 };
-Object.values(T).forEach(m=>{m.envMapIntensity=.4});
+Object.values(T).forEach(m=>{m.envMapIntensity=.4;m.roughness=Math.max(m.roughness,.97);if(m.isMeshPhysicalMaterial){m.reflectivity=.12;if(m.sheen)m.sheen.setHex(0x151a26)}});
 // 叶片:尖椭圆
 const leafGeo=(()=>{const sh=new THREE.Shape();sh.moveTo(0,0);sh.quadraticCurveTo(.16,.12,0,.36);sh.quadraticCurveTo(-.16,.12,0,0);return new THREE.ShapeGeometry(sh,10)})();
 function part(geo,mat,x,y,z,sx,sy,sz,rz){
