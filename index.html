@@ -39,7 +39,7 @@
   <div class="k">下一个</div><canvas id="next" width="100" height="100"></canvas>
   <div class="k">暂存 (C)</div><canvas id="hold" width="100" height="100"></canvas>
   <div id="fz"></div>
-  <div id="help"><b>←/→</b> 移动<br><b>↑ / X</b> 顺时针旋转<br><b>Z</b> 逆时针旋转<br><b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C / Shift</b> 暂存<br><b>P</b> 暂停　<b>M</b> 静音<br><b>T</b> 切换主题<br><span style='color:#ffb36b'>💣爆炸 ⚡激光 ❄减速</span><br>带发光格的方块落地时触发特效</div>
+  <div id="help"><b>←/→</b> 移动<br><b>↑ / X</b> 顺时针旋转<br><b>Z</b> 逆时针旋转<br><b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C / Shift</b> 暂存<br><b>P</b> 暂停　<b>M</b> 静音<br><b>T</b> 切换主题　<b>F</b> 美食模式<br><span style='color:#ffb36b'>🌶辣椒爆炸 🍢烤串穿列 🧊冰块减速</span><br>带发光格的方块落地时触发特效</div>
 </div>
 <div id="toast"></div>
 <div id="msg"><h1 id="mt">俄罗斯方块</h1><p id="ms">按 空格 或点击按钮开始</p><button id="mb">开始游戏</button></div>
@@ -112,6 +112,39 @@ const PW={
   laser:new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffee55,emissiveIntensity:1}),
   ice:new THREE.MeshStandardMaterial({color:0xcff7ff,emissive:0x55ddff,emissiveIntensity:.8,transparent:true,opacity:.85})
 };
+/* ---- food mode ---- */
+const FOOD={I:['🥖','法棍'],O:['🧀','芝士'],T:['🍕','披萨'],S:['🥬','生菜'],Z:['🍅','番茄'],J:['🍤','炸虾'],L:['🥕','胡萝卜']};
+const PWFOOD={bomb:'🌶️',laser:'🍢',ice:'🧊'};
+let foodMode=true;
+function emojiTex(e,bg){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  g.fillStyle=bg;g.fillRect(0,0,128,128);
+  g.fillStyle='rgba(255,255,255,.18)';g.fillRect(0,0,128,10);
+  g.font='84px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillText(e,64,70);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+}
+const foodTex={},pwTex={};
+function setFood(on){
+  foodMode=on;
+  KEYS.forEach(k=>{
+    const m=mats[k];
+    if(on){
+      if(!foodTex[k])foodTex[k]=emojiTex(FOOD[k][0],'#'+SHAPES[k].c.toString(16).padStart(6,'0')+'55');
+      m.map=foodTex[k];m.color.setHex(0xffffff);m.emissive.setHex(0x222222);m.emissiveIntensity=.5;
+    }else{m.map=null;m.color.setHex(SHAPES[k].c);m.emissive.setHex(SHAPES[k].c);m.emissiveIntensity=.28}
+    m.needsUpdate=true;
+  });
+  for(const t in PW){
+    const m=PW[t];
+    if(on){
+      if(!pwTex[t])pwTex[t]=emojiTex(PWFOOD[t],t==='bomb'?'#7a1a08':t==='laser'?'#8a6a10':'#2a6a88');
+      m.map=pwTex[t];m.color.setHex(0xffffff);
+    }else{m.map=null;m.color.setHex({bomb:0x2a0a05,laser:0xffffff,ice:0xcff7ff}[t])}
+    m.needsUpdate=true;
+  }
+  if(typeof cur!=='undefined'&&nextKey){drawPiece('next',nextKey);if(holdKey)drawPiece('hold',holdKey)}
+}
 const flashMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.9});
 const ghostMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.14});
 const ghostEdgeGeo=new THREE.EdgesGeometry(cubeGeo);
@@ -201,10 +234,14 @@ function drawPiece(id,key){
   m.forEach((row,r)=>row.forEach((v,cc)=>{if(v){minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,cc);maxC=Math.max(maxC,cc)}}));
   const w=maxC-minC+1,h=maxR-minR+1,u=20,ox=(100-w*u)/2,oy=(100-h*u)/2;
   g.fillStyle='#'+s.c.toString(16).padStart(6,'0');
+  g.font='17px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';
   m.forEach((row,r)=>row.forEach((v,cc)=>{if(v){
-    g.fillStyle='#'+s.c.toString(16).padStart(6,'0');g.fillRect(ox+(cc-minC)*u+1,oy+(r-minR)*u+1,u-2,u-2);
-    g.fillStyle='rgba(255,255,255,.25)';g.fillRect(ox+(cc-minC)*u+1,oy+(r-minR)*u+1,u-2,4);
+    const X=ox+(cc-minC)*u,Y=oy+(r-minR)*u;
+    g.fillStyle='#'+s.c.toString(16).padStart(6,'0');g.fillRect(X+1,Y+1,u-2,u-2);
+    g.fillStyle='rgba(255,255,255,.25)';g.fillRect(X+1,Y+1,u-2,4);
+    if(foodMode){g.fillStyle='#000';g.fillText(FOOD[key][0],X+u/2,Y+u/2+1)}
   }}));
+  g.font='12px sans-serif';g.fillStyle='#cfd6ff';g.fillText(foodMode?FOOD[key][1]:'',50,92);
 }
 
 function move(dx){if(state!=='play'||clearing)return;if(!collide(cur.m,cur.x+dx,cur.y)){cur.x+=dx;lockDelay=0;sfx('move')}}
@@ -242,11 +279,11 @@ function applyPower(t,x,y){
       if(gx>=0&&gx<COLS&&gy>=0&&gy<ROWS&&grid[gy][gx]){burstCell(gx,gy,grid[gy][gx]);grid[gy][gx]=null;n++}
     }
     for(let c=x-2;c<=x+2;c++)if(c>=0&&c<COLS)collapse(c);
-    toast('💣 爆炸!');sfx('bomb');shake=.8;
+    toast(foodMode?'🌶️ 辣椒爆炸!':'💣 爆炸!');sfx('bomb');shake=.8;
   }else if(t==='laser'){
     for(let gy=0;gy<ROWS;gy++)if(grid[gy][x]){burstCell(x,gy,grid[gy][x]);grid[gy][x]=null;n++}
-    toast('⚡ 激光!');sfx('laser');shake=.5;
-  }else{freezeT=8;toast('❄ 时间减速 8 秒');sfx('ice')}
+    toast(foodMode?'🍢 烤串穿心!':'⚡ 激光!');sfx('laser');shake=.5;
+  }else{freezeT=8;toast((foodMode?'🧊 冰镇':'❄')+' 时间减速 8 秒');sfx('ice')}
   return n*20;
 }
 function lock(){
@@ -271,7 +308,7 @@ function lock(){
     level=Math.floor(lines/10)+1;
     shake=Math.max(shake,.2+full.length*.12);
     sfx('clear',full.length);
-    toast((full.length===4?'TETRIS!':['','','双消','三消'][full.length]||'')+(combo>1?' COMBO ×'+combo:'')+(level>oldLv?'  ⬆ 等级 '+level:'')||'+');
+    toast((foodMode?['','上菜!','双份上桌!','三道大菜!','🍽 满汉全席!'][full.length]:(full.length===4?'TETRIS!':['','','双消','三消'][full.length]||''))+(combo>1?' COMBO ×'+combo:'')+(level>oldLv?'  ⬆ 等级 '+level:'')||'+');
   }else{
     combo=0;
     score+=extra;
@@ -365,6 +402,7 @@ addEventListener('keydown',e=>{
     case 'z':case 'Z':if(!e.repeat)turn(-1);break;
     case 'c':case 'C':case 'Shift':if(!e.repeat)hold();break;
     case 't':case 'T':if(!e.repeat){themeIdx=(themeIdx+1)%THEMES.length;applyTheme(themeIdx)}break;
+    case 'f':case 'F':if(!e.repeat){setFood(!foodMode);toast(foodMode?'🍽 美食模式':'🧱 经典模式')}break;
     case 'm':case 'M':if(!e.repeat){muted=!muted;toast(muted?'🔇 静音':'🔊 声音开')}break;
   }
 });
@@ -443,6 +481,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
+setFood(true);
 grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
 updateHud();
 showMsg('俄罗斯方块','按 空格 或点击按钮开始','开始游戏');
