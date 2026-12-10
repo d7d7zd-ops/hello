@@ -20,6 +20,8 @@
   #toast{position:fixed;left:0;right:0;top:12%;text-align:center;font-size:32px;font-weight:700;letter-spacing:.08em;pointer-events:none;opacity:0;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.6),0 0 30px rgba(224,180,87,.55);z-index:3}
   #toast.show{animation:tst 1.2s ease-out}
   @keyframes tst{0%{opacity:0;transform:translateY(16px) scale(.8)}15%{opacity:1;transform:scale(1.05)}70%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
+  #snd{display:flex;gap:8px;margin-top:10px}
+  #snd button{flex:1;padding:6px 0;border-radius:10px;border:1px solid var(--bd);background:var(--tile);color:var(--fg);font-size:16px;cursor:pointer}
   #help{margin-top:12px;font-size:11px;line-height:1.7;color:var(--sub)}
   #help b{color:var(--fg);font-weight:600}
   #msg{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:var(--overlay);backdrop-filter:blur(6px);text-align:center;z-index:5}
@@ -43,7 +45,8 @@
   <div class="k">暂存 (C)</div><canvas id="hold" width="100" height="100"></canvas>
   <div id="fz"></div>
   <div class="k">新一行上涨</div><div id="rb"><i></i></div>
-  <div id="help"><b>←/→</b> 移动　<b>↑/X</b> 旋转<br><b>Z</b> 逆时针　<b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C/Shift</b> 暂存　<b>P</b> 暂停<br><b>T</b> 换场景　<b>M</b> 静音<br><span style="color:#e0b457">🔴红圈=爆炸　🟡黄圈=整列清除<br>🔵蓝圈=时间减速</span></div>
+  <div id="snd"><button id="bs" title="音效 (M)">🔊</button><button id="bm" title="音乐 (B)">🎵</button></div>
+  <div id="help"><b>←/→</b> 移动　<b>↑/X</b> 旋转<br><b>Z</b> 逆时针　<b>↓</b> 软降<br><b>空格</b> 直接落地<br><b>C/Shift</b> 暂存　<b>P</b> 暂停<br><b>T</b> 换场景　<b>M</b> 音效　<b>B</b> 音乐<br><span style="color:#e0b457">🔴红圈=爆炸　🟡黄圈=整列清除<br>🔵蓝圈=时间减速</span></div>
 </div>
 <div id="toast"></div>
 <div id="msg"><h1 id="mt">水果消消乐</h1><p id="ms"></p><button id="mb">开始游戏</button></div>
@@ -352,7 +355,7 @@ function pushRow(){
   }
   grid.unshift(row);grid.pop();
   while(cur&&collide(cur.m,cur.x,cur.y))cur.y++;
-  sfx('lock');shake=Math.max(shake,.25);toast('⬆ 新的一行!');
+  sfx('rise');shake=Math.max(shake,.25);toast('⬆ 新的一行!');
 }
 function reset(){
   grid=emptyGrid();score=0;level=1;eliminated=0;bag=null;nextPiece=null;holdPiece=null;
@@ -467,7 +470,7 @@ function resolve(){
   level=Math.floor(eliminated/20)+1;
   clearing={set,list,t:0};
   shake=Math.max(shake,.15+Math.min(.5,list.length*.04));
-  sfx('clear',Math.min(6,chain+1));
+  sfx('clear',chain);if(level>oldLv)setTimeout(()=>sfx('level'),380);
   let t=FRUITS[big.v].e+' ×'+big.n;
   if(chain>1)t+='  连锁 ×'+chain+'!';
   if(level>oldLv)t+='  ⬆ 等级 '+level;
@@ -490,42 +493,103 @@ function showMsg(t,p,b){$('mt').textContent=t;$('ms').innerHTML=p.replace(/\n/g,
 function start(){
   $('msg').style.display='none';
   if(state==='paused'){state='play';return}
-  reset();state='play';
+  reset();state='play';sfx('start');
 }
 function togglePause(){
   if(state==='play'){state='paused';showMsg('已暂停','按 P 或点击按钮继续','继续')}
   else if(state==='paused')start();
 }
-$('mb').addEventListener('click',start);
+$('mb').addEventListener('click',()=>{ensureAC();start()});
+$('bs').addEventListener('click',()=>{muted=!muted;ensureAC();updateSndBtns();musicSync();if(!muted)sfx('ui')});
+$('bm').addEventListener('click',()=>{musicOn=!musicOn;ensureAC();updateSndBtns();musicSync()});
 
 /* ---------- toast / sound / themes ---------- */
 function toast(t){const e=$('toast');e.textContent=t;e.classList.remove('show');void e.offsetWidth;e.classList.add('show')}
-let AC=null,muted=false;
-function sfx(k,n){
-  if(muted)return;
+/* ---------- 音效 + 背景音乐(WebAudio 合成,无需任何音频文件) ---------- */
+let AC=null,muted=false,musicOn=true,master=null,sfxBus=null,musBus=null,noiseBuf=null;
+function ensureAC(){
   try{
-    if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();
-    if(AC.state==='suspended')AC.resume();
-    const tone=(f,d,type,v,f2,delay)=>{
-      const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+(delay||0);
-      o.type=type||'square';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
-      g.gain.setValueAtTime(v||.05,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
-      o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);
-    };
-    switch(k){
-      case 'move':tone(220,.04,'square',.015);break;
-      case 'rot':tone(440,.05,'square',.025);break;
-      case 'lock':tone(120,.09,'triangle',.08,60);break;
-      case 'drop':tone(180,.12,'sawtooth',.05,50);break;
-      case 'hold':tone(330,.08,'triangle',.05,520);break;
-      case 'clear':for(let i=0;i<2+n;i++)tone(440*Math.pow(1.19,i),.13,'sine',.07,null,i*.06);break;
-      case 'bomb':tone(160,.5,'sawtooth',.12,30);break;
-      case 'laser':tone(1400,.35,'sawtooth',.05,200);break;
-      case 'ice':tone(900,.4,'sine',.07,1500);break;
-      case 'over':tone(300,.9,'sawtooth',.08,40);break;
+    if(!AC){
+      AC=new (window.AudioContext||window.webkitAudioContext)();
+      const comp=AC.createDynamicsCompressor();comp.connect(AC.destination);
+      master=AC.createGain();master.gain.value=.9;master.connect(comp);
+      sfxBus=AC.createGain();sfxBus.gain.value=.85;sfxBus.connect(master);
+      musBus=AC.createGain();musBus.gain.value=0;musBus.connect(master);
+      noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
     }
-  }catch(e){}
+    if(AC.state==='suspended')AC.resume();
+  }catch(e){AC=null}
 }
+const midi=n=>440*Math.pow(2,(n-69)/12);
+function tone(f,d,type,v,f2,delay,bus,att){
+  const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain(),a=att||.006;
+  o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v||.1,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g);g.connect(bus||sfxBus);o.start(t);o.stop(t+d+.02);
+}
+function noise(d,v,type,f0,f1,delay,bus){
+  const t=AC.currentTime+(delay||0),src=AC.createBufferSource(),fl=AC.createBiquadFilter(),g=AC.createGain();
+  src.buffer=noiseBuf;src.loop=true;fl.type=type||'bandpass';fl.frequency.setValueAtTime(f0,t);if(f1)fl.frequency.exponentialRampToValueAtTime(f1,t+d);fl.Q.value=1.2;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  src.connect(fl);fl.connect(g);g.connect(bus||sfxBus);src.start(t);src.stop(t+d+.02);
+}
+const PENT=[0,2,4,7,9,12,14,16,19,21];
+function sfx(k,n){
+  if(muted||!AC)return;
+  try{
+    switch(k){
+      case 'move':tone(560,.045,'sine',.05);break;
+      case 'rot':tone(520,.05,'triangle',.07,780);tone(780,.06,'triangle',.05,null,.04);break;
+      case 'lock':tone(170,.13,'sine',.22,55);noise(.07,.12,'lowpass',900,200);break;
+      case 'drop':noise(.2,.2,'bandpass',3200,300);tone(210,.18,'sine',.3,45,.05);noise(.08,.15,'lowpass',700,150,.06);break;
+      case 'hold':noise(.14,.1,'bandpass',700,2600);tone(400,.12,'triangle',.07,720);break;
+      case 'clear':{ // 水果"啵"的一声,连锁越多音越高
+        const c=Math.min(n||1,8),cnt=3+Math.min(c,4);
+        for(let i=0;i<cnt;i++){
+          const f=midi(66+PENT[(c-1+i)%PENT.length]+Math.floor((c-1+i)/5)*0),d=i*.055;
+          tone(f*.7,.12,'sine',.16,f*1.5,d);tone(f*2,.2,'triangle',.05,null,d+.02);
+        }
+        noise(.08,.1,'highpass',4500,9000);break;}
+      case 'level':[0,4,7,12].forEach((st,i)=>{tone(midi(72+st),.28,'triangle',.12,null,i*.09);tone(midi(84+st),.32,'sine',.05,null,i*.09)});break;
+      case 'bomb':tone(140,.6,'sawtooth',.2,28);tone(70,.7,'sine',.35,24);noise(.6,.4,'lowpass',2200,80);break;
+      case 'laser':tone(2000,.4,'sawtooth',.07,260);tone(3200,.25,'sine',.04,900,.03);noise(.3,.08,'highpass',3000,8000);break;
+      case 'ice':[1568,1976,2349,3136].forEach((f,i)=>tone(f,.3,'sine',.07,null,i*.06));noise(.25,.05,'highpass',6000,9000);break;
+      case 'rise':tone(88,.45,'sawtooth',.1,62);noise(.4,.15,'lowpass',500,120);break;
+      case 'start':[0,4,7,12,16].forEach((st,i)=>tone(midi(67+st),.22,'triangle',.12,null,i*.07));break;
+      case 'over':[0,-3,-7,-12].forEach((st,i)=>tone(midi(67+st),.45,'triangle',.14,midi(67+st)*.96,i*.2));tone(110,1.1,'sawtooth',.08,40,.3);break;
+      case 'ui':tone(660,.06,'sine',.07);break;
+    }
+  }catch(e){console.warn('sfx',k,e)}
+}
+// 背景音乐:C – Am – F – G 的轻快循环(铺底和弦 + 贝斯 + 拨弦旋律 + 轻踩镲)
+const PAD=[[60,64,67],[57,60,64],[53,57,60],[55,59,62]],BASS=[48,45,41,43];
+const MEL=[72,74,76,79,81,84],MOTIF=[[0,-1,2,-1,3,2,-1,1],[3,-1,4,3,2,-1,0,-1],[2,3,-1,4,5,-1,3,-1],[0,2,3,-1,2,-1,1,-1],[4,-1,3,2,-1,3,4,-1],[1,-1,2,4,-1,3,-1,2]];
+let mStep=0,mNext=0,mTimer=null;
+function musicStep(i,t,e){
+  const bar=Math.floor(i/8)%4,s=i%8,dt=t-AC.currentTime;
+  if(s===0)PAD[bar].forEach(n=>tone(midi(n),e*7.6,'triangle',.05,null,dt,musBus,.35));
+  if(s===0||s===3||s===4||s===6)tone(midi(BASS[bar]),e*1.7,'sine',.2,null,dt,musBus,.01);
+  if(s%2===1)noise(.05,.028,'highpass',7000,9000,dt,musBus);
+  if(s===0||s===4)tone(120,.1,'sine',.1,48,dt,musBus);
+  const m=MOTIF[(Math.floor(i/32)*2+bar)%MOTIF.length][s];
+  if(m>=0)tone(midi(MEL[m]),e*2.2,'triangle',.1,null,dt,musBus,.008);
+}
+function musicTick(){
+  if(!AC)return;
+  const e=(60/(96+Math.min(level||1,10)*3))/2;
+  while(mNext<AC.currentTime+.35){musicStep(mStep,mNext,e);mNext+=e;mStep++}
+}
+function musicSync(){
+  if(!AC)return;
+  const want=state==='play'&&musicOn&&!muted;
+  if(want&&!mTimer){mNext=AC.currentTime+.08;mTimer=setInterval(musicTick,80);musBus.gain.setTargetAtTime(.2,AC.currentTime,.15)}
+  if(!want&&mTimer){clearInterval(mTimer);mTimer=null;musBus.gain.setTargetAtTime(0,AC.currentTime,.08)}
+}
+function updateSndBtns(){
+  $('bs').style.opacity=muted?.4:1;$('bs').textContent=muted?'🔇':'🔊';
+  $('bm').style.opacity=(musicOn&&!muted)?1:.4;
+}
+
 const THEMES=[
   {name:'摄影棚',bg:'radial-gradient(circle at 50% 30%,#3a3f4f 0,#1a1c25 60%,#0c0d12 100%)',floor:0x2a2d3a,rough:.7,frame:0xffffff,key:1.3,pl:0xa9bcff,
    v:{'--fg':'#f1ede6','--sub':'#a9a39a','--panel':'rgba(22,24,30,.62)','--bd':'rgba(255,255,255,.14)','--tile':'rgba(0,0,0,.35)','--overlay':'rgba(8,9,12,.62)'}},
@@ -545,7 +609,7 @@ function applyTheme(i){
 
 /* ---------- input ---------- */
 addEventListener('keydown',e=>{
-  const k=e.key;
+  const k=e.key;ensureAC();
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(k))e.preventDefault();
   if(k===' '||k==='Enter'){
     if(state==='ready'||state==='over'||state==='paused'){start();return}
@@ -560,7 +624,8 @@ addEventListener('keydown',e=>{
     case 'z':case 'Z':if(!e.repeat)turn(-1);break;
     case 'c':case 'C':case 'Shift':if(!e.repeat)hold();break;
     case 't':case 'T':if(!e.repeat){themeIdx=(themeIdx+1)%THEMES.length;applyTheme(themeIdx);toast('🎨 '+THEMES[themeIdx].name)}break;
-    case 'm':case 'M':if(!e.repeat){muted=!muted;toast(muted?'🔇 静音':'🔊 声音开')}break;
+    case 'm':case 'M':if(!e.repeat){muted=!muted;ensureAC();updateSndBtns();musicSync();if(!muted)sfx('ui');toast(muted?'🔇 已静音':'🔊 声音开')}break;
+    case 'b':case 'B':if(!e.repeat){musicOn=!musicOn;ensureAC();updateSndBtns();musicSync();toast(musicOn?'🎵 音乐开':'🎵 音乐关')}break;
   }
 });
 document.querySelectorAll('#pad button').forEach(b=>{
@@ -630,6 +695,7 @@ function frame(now){
     b.m.scale.setScalar(Math.max(0.01,b.life/0.7));
     if(b.life<=0){world.remove(b.m);bursts.splice(i,1)}
   }
+  musicSync();
   sync(now);
   $('rb').firstChild.style.width=(state==='play'?Math.max(0,100-riseT/riseInterval()*100):0)+'%';
   $('fz').textContent=freezeT>0?'🧊 减速 '+freezeT.toFixed(1)+'s':'';
@@ -647,7 +713,7 @@ grid=emptyGrid();
 updateHud();
 showMsg('水果消消方块','每次落下 1~3 颗水果,一边着地另一边会继续往下掉\n<b>底部会定时长出新一行,别被顶到顶!</b>\n<b>相邻 3 个以上的同种水果会自动消除</b>\n上方水果会掉落,凑出连锁拿高分\n\n按 空格 或点击按钮开始','开始游戏');
 requestAnimationFrame(frame);
-window.__tetris={get state(){return state},get score(){return score},get grid(){return grid},get chain(){return chain}};
+window.__tetris={get audio(){return {ctx:AC&&AC.state,music:!!mTimer,muted,musicOn}},sfx,get state(){return state},get score(){return score},get grid(){return grid},get chain(){return chain}};
 })();
 </script>
 </body>
