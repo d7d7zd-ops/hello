@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>拆拆小镇</title>
-<meta name="claude:search" content="A 3D voxel demolition tycoon built with three.js. Bid against rival firms in a demolition market for randomly generated buildings in national styles, such as Chinese pagodas, Japanese castles, Dutch canal houses, Russian onion-dome churches and Greek white houses, then smash them on a floating island with eight paid tools from a hammer to a tornado and a black hole. Every block pays out; reach 80% to start a countdown and earn a completion bonus. A stress-relief smashing game with an economy.">
+<meta name="claude:search" content="A 3D voxel demolition tycoon built with three.js. Buy randomly generated buildings in a demolition market in national styles, such as Chinese pagodas, Japanese castles, Dutch canal houses, Russian onion-dome churches and Greek white houses, then smash them on a floating island with eight paid tools from a hammer to a tornado and a black hole. Every block pays out; reach 80% to start a countdown and earn a completion bonus. A stress-relief smashing game with an economy.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -112,16 +112,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
 .lot dd{margin:0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lot .est{margin:0;font-size:13px;color:var(--sub)}
 .lot .est b{color:var(--cash)}
-.bidrow{display:grid;grid-template-columns:44px 1fr 44px;gap:8px;align-items:center;margin-top:2px}
-.key.sm{height:44px;font-size:22px;padding:0}
-.bid{text-align:center;line-height:1.15}
-.bid small{display:block;font-size:11px;color:var(--sub)}
-.bid b{font-size:22px;font-variant-numeric:tabular-nums}
-.chance{font-size:13px;text-align:center;border-radius:10px;padding:4px}
-.chance.hi{background:#dcf5e7;color:#1f7a4d}.chance.mid{background:#fff1d6;color:#9a6400}.chance.lo{background:#ffe3df;color:#c0392b}
+.price{display:flex;justify-content:space-between;align-items:baseline;margin-top:auto;padding-top:4px}
+.price small{font-size:13px;color:var(--sub)}
+.price b{font-size:26px;font-variant-numeric:tabular-nums}
 .key.go{height:48px;background:var(--acc);color:#fff;--kd:#d14a3e;margin-top:4px;font-size:16px}
 .closed{margin-top:auto;padding:12px;border-radius:12px;background:#f0e9df;color:var(--sub);text-align:center;font-size:14px}
-.lot.lost .pic,.lot.won .pic{filter:grayscale(.7) opacity(.7)}
+.lot.won .pic{filter:grayscale(.7) opacity(.7)}
 
 /* ---- modal ---- */
 #modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(69,57,74,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
@@ -172,7 +168,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
   <header>
     <div>
       <h1>拆迁市场</h1>
-      <p>竞标世界各地的老建筑，中标后进场拆除。拆下的每块方块都会进账，拆到 80% 开始倒计时，完成度越高奖金越多。</p>
+      <p>买下世界各地的老建筑，进场把它拆掉。拆下的每块方块都会进账，拆到 80% 开始倒计时，完成度越高奖金越多。</p>
     </div>
     <div style="display:flex;gap:10px;align-items:center">
       <span style="color:var(--sub);font-size:14px">余额 <b id="mMoney" style="color:var(--cash);font-size:18px"></b></span>

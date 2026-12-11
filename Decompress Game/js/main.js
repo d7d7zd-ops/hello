@@ -1393,7 +1393,6 @@ const USE = { hammer: useHammer, bomb: useBomb, ball: useBall, rocket: useRocket
 /* =========================================================================
    Economy, market and contracts
    ========================================================================= */
-const RIVALS = ['鲁班拆迁', '推土机兄弟', '大锤建工', '粉碎者集团', '轰隆隆工程', '铁球联盟', '瓦砾先生'];
 const game = { mode: 'market', money: START_MONEY, contract: null, earned: 0, spent: 0, countdown: -1, ending: 0, listings: [] };
 try { const m = parseFloat(localStorage.getItem('cczz-money')); if (isFinite(m)) game.money = m; } catch (e) { /* storage unavailable */ }
 let saveT = 0;
@@ -1426,9 +1425,9 @@ function makeListing(maxBid) {
     const g = generate(si, seed);
     const v = Math.round(g.style.v * rand(0.85, 1.2) * 10) / 10;
     const full = g.count * v;
-    const minBid = roundTo(full * rand(0.42, 0.55), 50);
-    if (maxBid && minBid > maxBid && tries < 29) continue;
-    return { ...g, si, seed, v, minBid, bid: roundTo(minBid * 1.15, 10), rivals: 1 + Math.floor(Math.random() * 3), bonusBase: roundTo(full * 0.35, 10), status: 'open', thumb: null };
+    const price = roundTo(full * rand(0.48, 0.62), 50);
+    if (maxBid && price > maxBid && tries < 29) continue;
+    return { ...g, si, seed, v, price, bonusBase: roundTo(full * 0.35, 10), status: 'open', thumb: null };
   }
 }
 function refreshMarket() {
@@ -1436,42 +1435,24 @@ function refreshMarket() {
   const cheap = Math.max(800, game.money * 0.75);
   L.push(makeListing(cheap), makeListing(cheap));
   for (let n = 0; n < 3; n++) L.push(makeListing());
-  L.sort((a, b) => a.minBid - b.minBid);
+  L.sort((a, b) => a.price - b.price);
   game.listings = L;
   renderMarket();
 }
-function winChance(l, bid) {
-  // each rival bids uniformly between 80% and 135% of the reserve price
-  const p = Math.min(1, Math.max(0, (bid - l.minBid * 0.8) / (l.minBid * 0.55)));
-  return Math.pow(p, l.rivals);
-}
-function placeBid(idx) {
+function buyLot(idx) {
   const l = game.listings[idx];
   if (!l || l.status !== 'open') return;
-  if (game.money < l.bid) { noMoney(); return; }
   sfx.init();
-  const offers = Array.from({ length: l.rivals }, () => roundTo(l.minBid * rand(0.8, 1.35), 10));
-  const best = Math.max(...offers);
-  const ri = offers.indexOf(best);
-  const rivalName = RIVALS[(l.seed + ri) % RIVALS.length];
-  if (l.bid > best) {
-    game.money -= l.bid; saveMoney();
-    l.status = 'won';
-    sfx.chime();
-    showModal('中标！', `<p class="big">${l.name}</p><p>你以 <b>${fmt(l.bid)}</b> 拿下了这栋楼，对手最高出价 ${fmt(best)}。</p>
-      <p>拆下的每一块方块进账 <b>$${l.v.toFixed(1)}</b>，拆到 80% 开始 ${COUNTDOWN} 秒倒计时。</p>`,
-      [{ text: '进场拆除', primary: true, fn: () => startContract(l) }]);
-  } else {
-    l.status = 'lost'; l.lostTo = `${rivalName} 以 ${fmt(best)} 拍走`;
-    sfx.fail();
-    showModal('落标了', `<p class="big">${l.name}</p><p><b>${rivalName}</b> 出价 ${fmt(best)}，比你高。钱没有扣，看看别的楼吧。</p>`,
-      [{ text: '继续看看', primary: true, fn: hideModal }]);
-    renderMarket();
-  }
+  if (game.money < l.price) { noMoney(); return; }
+  game.money -= l.price; saveMoney();
+  l.status = 'won';
+  floatMoney(-l.price);
+  sfx.chime();
+  startContract(l);
 }
-
 function startContract(l) {
   hideModal();
+  toast(`买下「${l.name}」· 拆到 80% 开始 ${COUNTDOWN} 秒倒计时`);
   game.contract = l; game.earned = 0; game.spent = 0; game.countdown = -1; game.ending = 0;
   game.mode = 'play';
   document.body.classList.remove('mode-market');
@@ -1501,13 +1482,13 @@ function finishContract(reason) {
   const tier = pct >= 99.5 ? { m: 3, t: '完美拆除' } : pct >= 90 ? { m: 1.8, t: '优秀' } : pct >= 80 ? { m: 1, t: '达标' } : { m: 0, t: '未达标' };
   const bonus = Math.round(l.bonusBase * tier.m);
   game.money += bonus;
-  const net = game.earned + bonus - l.bid - game.spent;
+  const net = game.earned + bonus - l.price - game.spent;
   saveMoney();
   if (tier.m) sfx.chime(); else sfx.fail();
   showModal(tier.m ? `${tier.t}！` : '收工', `<p class="big">${l.name}</p>
     <div class="pct-big">${Math.floor(pct)}<small>%</small></div>
     <table class="sheet">
-      <tr><td>中标价</td><td class="neg">−${fmt(l.bid)}</td></tr>
+      <tr><td>买楼花费</td><td class="neg">−${fmt(l.price)}</td></tr>
       <tr><td>拆除收入</td><td class="pos">+${fmt(game.earned)}</td></tr>
       <tr><td>工具花费</td><td class="neg">−${fmt(game.spent)}</td></tr>
       <tr><td>完成奖励 <span class="mult">×${tier.m}</span></td><td class="pos">+${fmt(bonus)}</td></tr>
@@ -1629,42 +1610,31 @@ setTool('hammer');
 function renderMarket() {
   $('mMoney').textContent = fmt(game.money);
   const open = game.listings.filter(l => l.status === 'open');
-  const cheapest = Math.min(...open.map(l => l.minBid), Infinity);
+  const cheapest = Math.min(...open.map(l => l.price), Infinity);
   $('relief').hidden = !(game.money < 600 || (open.length && game.money < cheapest));
   $('refresh').innerHTML = open.length ? '刷新市场 <b>$100</b>' : '刷新市场 <b>免费</b>';
   listEl.innerHTML = game.listings.map((l, n) => {
     if (!l.thumb) { try { l.thumb = thumbFor(l); } catch (e) { l.thumb = ''; } }
-    const chance = winChance(l, l.bid);
-    const ch = chance > 0.7 ? ['很高', 'hi'] : chance > 0.4 ? ['一般', 'mid'] : ['较低', 'lo'];
-    const afford = game.money >= l.bid;
+    const afford = game.money >= l.price;
     const est = l.count * l.v + l.bonusBase * 3;
     return `<article class="lot ${l.status}" data-i="${n}">
       <div class="pic">${l.thumb ? `<img src="${l.thumb}" alt="">` : ''}<span class="flag" style="background:${l.style.color}">${l.style.country}</span></div>
       <div class="info">
         <h3>${l.name}</h3>
         <dl><div><dt>方块</dt><dd>${l.count.toLocaleString()}</dd></div><div><dt>每块</dt><dd>$${l.v.toFixed(1)}</dd></div><div><dt>满分奖励</dt><dd>${fmt(l.bonusBase * 3)}</dd></div></dl>
-        <p class="est">拆光预计回收 <b>${fmt(est)}</b> · 竞争者 ${'●'.repeat(l.rivals)}${'○'.repeat(3 - l.rivals)}</p>
+        <p class="est">拆光预计回收 <b>${fmt(est)}</b></p>
         ${l.status === 'open' ? `
-        <div class="bidrow">
-          <button class="key sm" data-act="dn" aria-label="降低出价">−</button>
-          <div class="bid"><small>出价（底价 ${fmt(l.minBid)}）</small><b>${fmt(l.bid)}</b></div>
-          <button class="key sm" data-act="up" aria-label="提高出价">+</button>
-        </div>
-        <div class="chance ${ch[1]}">中标机会 ${ch[0]} · ${Math.round(chance * 100)}%</div>
-        <button class="key go" data-act="bid" ${afford ? '' : 'disabled'}>${afford ? '出价竞标' : '余额不足'}</button>`
-        : `<div class="closed">${l.status === 'lost' ? l.lostTo : '已中标'}</div>`}
+        <div class="price"><small>售价</small><b>${fmt(l.price)}</b></div>
+        <button class="key go" data-act="buy" ${afford ? '' : 'disabled'}>${afford ? '买下并进场' : '余额不足'}</button>`
+        : `<div class="closed">已售出</div>`}
       </div></article>`;
   }).join('');
 }
 listEl.addEventListener('click', e => {
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
-  const n = +btn.closest('.lot').dataset.i, l = game.listings[n];
-  const step = Math.max(10, roundTo(l.minBid * 0.05, 10));
-  sfx.init();
-  if (btn.dataset.act === 'up') { l.bid = Math.min(roundTo(l.minBid * 1.8, 10), l.bid + step); sfx.click(); renderMarket(); }
-  if (btn.dataset.act === 'dn') { l.bid = Math.max(l.minBid, l.bid - step); sfx.click(); renderMarket(); }
-  if (btn.dataset.act === 'bid') placeBid(n);
+  const n = +btn.closest('.lot').dataset.i;
+  if (btn.dataset.act === 'buy') buyLot(n);
 });
 $('refresh').addEventListener('click', () => {
   sfx.init();
