@@ -1,6 +1,6 @@
 // Synthesised sound effects (WebAudio, no audio files).
 export function createAudio() {
-  let ctx = null, master = null, noiseBuf = null, enabled = true, laser = null;
+  let ctx = null, master = null, comp = null, noiseBuf = null, enabled = true, laser = null;
   let lastCrumble = 0, lastGlass = 0;
 
   function init() {
@@ -8,7 +8,7 @@ export function createAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    const comp = ctx.createDynamicsCompressor();
+    comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 6;
     master = ctx.createGain();
     master.gain.value = enabled ? 0.8 : 0;
@@ -121,6 +121,18 @@ export function createAudio() {
       if (!ok()) return;
       for (let i = 0; i < 1 + Math.round(k * 3); i++) noise(0.03 + Math.random() * 0.04, { type: 'highpass', f0: 1500 + Math.random() * 2500, gain: 0.05 + k * 0.08, when: Math.random() * 0.15 });
       if (Math.random() < 0.3) noise(0.4, { f0: 500, f1: 200, gain: 0.08 * k, attack: 0.1 });
+    },
+    // fade out everything already scheduled (wind, rumble, crumbles) and start a fresh bus
+    cut() {
+      if (!ctx) return;
+      const old = master, t = ctx.currentTime;
+      old.gain.cancelScheduledValues(t);
+      old.gain.setTargetAtTime(0, t, 0.05);
+      setTimeout(() => old.disconnect(), 400);
+      master = ctx.createGain();
+      master.gain.value = enabled ? 0.8 : 0;
+      master.connect(comp);
+      laser = null;
     },
     click() { if (ok()) tone(700, 900, 0.06, { type: 'triangle', gain: 0.12 }); },
     laserOn() {

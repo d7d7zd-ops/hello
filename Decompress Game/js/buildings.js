@@ -23,7 +23,7 @@ class Builder {
   ri(a, b) { return a + Math.floor(this.r() * (b - a + 1)); }
   pick(a) { return a[Math.floor(this.r() * a.length)]; }
   put(i, j, k, spec) {
-    if (j < 0 || Math.abs(i) > 26 || Math.abs(k) > 26 || j > 90) return;
+    if (j < 0 || Math.abs(i) > 30 || Math.abs(k) > 30 || j > 90) return;
     const key = i + ',' + j + ',' + k;
     if (!this.map.has(key)) this.map.set(key, [i, j, k, spec]);
   }
@@ -194,11 +194,11 @@ function deco(B) {
   const lime = B.pick(['#eadfcc', '#e3d6c0', '#d9d3c9', '#dfe6ea', '#e9d2c4']), gold = B.pick(['#d9a648', '#c9b28a', '#5aa39a']), dark = B.pick(['#5b6b7a', '#4a5a6a', '#6b5b6a']);
   let half = B.ri(6, 7), y = 0;
   const secs = [B.ri(16, 22), B.ri(10, 14), B.ri(7, 9)];
-  for (let j = 0; j < secs[0]; j++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) B.put(a, j, b, steel('#5d6472'));
+  for (let j = 0; j < secs[0]; j++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) B.put(a, j, b, steel('#8a93a6'));
   for (const H of secs) {
     B.shell(-half, y, -half, half * 2 + 1, H, half * 2 + 1, 4, (a, b, j, o) => {
       if (!o.edge) return '#cfc6b8';
-      if (o.corner) return steel('#5d6472');
+      if (o.corner) return steel('#8a93a6');
       if (o.along === 1 || o.along === o.len - 2) return lime;
       if (j === H - 1) return gold;
       if (j % 4 === 0) return dark;
@@ -303,7 +303,7 @@ function clock(B) {
   const half = 4, H = B.ri(30, 36), tx = -6;
   B.shell(tx - half, 0, -half, half * 2 + 1, H, half * 2 + 1, 4, (a, b, j, o) => {
     if (!o.edge) return '#b89b66';
-    if (o.corner) return steel('#6a6258');
+    if (o.corner) return steel('#9a9280');
     if (j < H - 13 && o.along % 2 === 0 && !o.corner) return line;
     if (j < H - 13 && j % 6 === 3 && o.along === 4) return glass('#9fcdf2');
     return sand;
@@ -436,16 +436,19 @@ function leaning(B) {
   B.dome(top, H + 5, 0, 2.6, grey, 3);
 }
 function pyramid(B) {
-  const sand = ['#e6c98f', '#dcbc80', '#ecd29b'];
-  const H = 16;
+  const sand = ['#e6c98f', '#dcbc80', '#ecd29b'], ridge = steel('#c9a45a');
+  const H = 18, base = 17;
   for (let l = 0; l < H; l++) {
-    const h = 15 - l;
+    const h = base - l;
     for (let a = -h; a <= h; a++) for (let b = -h; b <= h; b++) {
       const m = Math.max(Math.abs(a), Math.abs(b));
-      if (m >= h - 2 || l === H - 1 || (l === 2 && m < h - 2)) B.put(a, l, b, B.pick(sand));
+      const shell = m >= h - 2, floor = (l === 2 || l === 7 || l === 12) && m < h - 2;
+      const wall = l > 2 && l < 12 && (a === 0 || b === 0) && m < h - 2 && m > 2 && (l % 5 !== 4);
+      if (!(shell || floor || wall || l === H - 1)) continue;
+      B.put(a, l, b, Math.abs(a) === Math.abs(b) && shell ? ridge : B.pick(sand));
     }
   }
-  for (let j = 0; j < 3; j++) for (let a = -1; a <= 1; a++) B.set(a, j, -15 + 1, j === 2 ? '#8a6a3a' : '#6b4f2a');
+  for (let j = 0; j < 3; j++) for (let a = -1; a <= 1; a++) B.set(a, j, -base + 1, j === 2 ? '#8a6a3a' : '#6b4f2a');
   B.put(0, H, 0, glow('#ffd34d', 1.8));
 }
 function bridge(B) {
@@ -474,8 +477,14 @@ function bridge(B) {
       if (x % 3 === 0) for (let j = dJ + 1; j < y; j++) B.put(x, j, z, '#9aa0ab');
     }
   }
-  for (const [x, z, c] of [[-20, -2, '#ff8a65'], [-4, 1, '#4fa3e0'], [8, -2, '#ffcf4a'], [19, 1, '#8fd6c6']])
-    for (let a = 0; a < 4; a++) for (let b = 0; b < 2; b++) { B.put(x + a, dJ + 1, z + b, c); if (a === 1 || a === 2) B.put(x + a, dJ + 2, z + b, glass('#9fcdf2')); }
+  // wooden scaffolding along the deck and a convoy of wooden crates: fuel for fire and the tornado
+  for (let x = -L + 3; x <= L - 3; x++) for (const z of [-2, 2]) {
+    if (Math.abs(x) >= 12 && Math.abs(x) <= 15) continue;
+    if (x % 4 === 0) for (let j = 1; j <= 5; j++) B.put(x, dJ + j, z, wood('#b98a5a'));
+    B.put(x, dJ + 5, z, wood('#a6784c'));
+  }
+  for (const [x, z, c] of [[-24, -1, '#c98a55'], [-9, -1, '#b5793f'], [3, -1, '#d09a62'], [18, -1, '#c98a55']])
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) for (let j = 1; j <= 3; j++) B.put(x + a, dJ + j, z + b, wood(j === 3 ? '#8a5a35' : c));
 }
 function skycastle(B) {
   const rock = ['#a39a90', '#8f877e', '#b3aba1'], white = '#f1ede4', blue = '#3d6fb6';
@@ -486,6 +495,7 @@ function skycastle(B) {
       if (d <= r && (d > r - 2 || j % 5 === 0)) B.put(a, j, b, B.pick(rock));
     }
   }
+  for (let j = 0; j < 20; j++) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (Math.hypot(a, b) <= 2.3) B.set(a, j, b, steel('#7d8799'));
   for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) if (Math.hypot(a, b) <= 11) B.put(a, 20, b, Math.hypot(a, b) > 10 ? B.pick(rock) : '#8fd06a');
   for (let j = 21; j <= 27; j++) for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) {
     const d = Math.hypot(a, b);
@@ -510,7 +520,12 @@ function babel(B) {
       if (j === 0 && d > R - 3) { B.put(a, y0, b, bands[t % 2]); continue; }
       if (d <= R - 1.5) continue;
       const sector = Math.floor((Math.atan2(b, a) + Math.PI) / (Math.PI * 2) * (10 + t)) % 2;
-      B.put(a, y0 + j, b, j >= 2 && j <= 4 && sector ? arch : bands[(t + (j > 4 ? 1 : 0)) % 2]);
+      const band = bands[(t + (j > 4 ? 1 : 0)) % 2];
+      let spec = j >= 2 && j <= 4 && sector ? arch : band;
+      if (t < 3 && !(j >= 2 && j <= 4 && sector)) spec = sector ? steel('#8a93a6') : band;          // steel arches
+      else if (t >= 3 && t < 7) spec = j >= 2 && j <= 4 && sector ? wood('#8a5a35') : wood(t % 2 ? '#c49a6c' : '#b5895a'); // wooden galleries
+      else if (t >= 7 && j >= 1 && j <= 4) spec = sector ? glass('#bfe6ff') : glow('#ffe7a6', 1.2);   // glass temple
+      B.put(a, y0 + j, b, spec);
     }
   }
   for (let j = -6; j < 5; j++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) B.put(a, 60 + j, b, j === 4 ? glow('#ffd34d', 2) : '#e9d3a8');
@@ -518,10 +533,10 @@ function babel(B) {
 
 export const WONDERS = [
   { id: 'lean', name: '大理石斜塔', gen: leaning, v: 3.4, price: 4500 },
-  { id: 'pyr', name: '沙漠金字塔', gen: pyramid, v: 3.0, price: 9000 },
+  { id: 'pyr', name: '沙漠金字塔', gen: pyramid, v: 3.0, price: 9000, vaults: 5 },
   { id: 'bridge', name: '跨海大桥', gen: bridge, v: 3.6, price: 15000 },
   { id: 'sky', name: '云端城堡', gen: skycastle, v: 3.8, price: 24000 },
-  { id: 'babel', name: '巴别塔', gen: babel, v: 4.0, price: 38000 },
+  { id: 'babel', name: '巴别塔', gen: babel, v: 4.0, price: 38000, pipes: 4 },
 ];
 export function generateWonder(idx) {
   const W = WONDERS[idx];
