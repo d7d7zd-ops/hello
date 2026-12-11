@@ -256,10 +256,23 @@ function buildWorld(listing) {
     for (let b = 0; b < BI.length; b++) if (BPROT[b]) box.expandByPoint(_v.set(BI[b] * S, BJ[b] * S + S / 2, BK[b] * S));
     box.expandByScalar(0.6);
     const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
-    const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+    // protected object: a glowing ring on the ground plus a floating sign above it
+    const rad = Math.hypot(size.x, size.z) / 2 + 0.4;
     protectBox = new THREE.Group();
-    protectBox.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#3ddc84', transparent: true, opacity: 0.1, depthWrite: false })));
-    protectBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: '#2fbf6e' })));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(rad - 0.25, rad, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: hdr('#3ddc84', 1.6), transparent: true, opacity: 0.9, depthWrite: false }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(rad - 0.25, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#3ddc84', transparent: true, opacity: 0.16, depthWrite: false }));
+    ring.position.y = disc.position.y = 0.03 - (ctr.y);
+    const c = document.createElement('canvas'); c.width = 256; c.height = 80;
+    const x = c.getContext('2d');
+    x.fillStyle = '#2fbf6e'; x.beginPath(); x.roundRect(4, 4, 248, 60, 30); x.fill();
+    x.beginPath(); x.moveTo(116, 62); x.lineTo(128, 76); x.lineTo(140, 62); x.fill();
+    x.fillStyle = '#fff'; x.font = '600 30px "PingFang SC","Microsoft YaHei",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('保护对象 · 别拆', 128, 35);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    sign.scale.set(4, 1.25, 1); sign.position.y = size.y / 2 + 1.4; sign.renderOrder = 9;
+    protectBox.add(disc, ring, sign);
+    protectBox.userData = { ring, sign, y0: sign.position.y };
     protectBox.position.copy(ctr);
     scene.add(protectBox);
   }
@@ -2551,6 +2564,12 @@ function step(dt) {
     c.visible = c.position.distanceToSquared(camera.position) > 900;
   }
   for (const f of floaters) f.position.y = f.userData.y0 + Math.sin(time * 0.8 + f.userData.bob) * 0.35;
+  if (protectBox) {
+    const u = protectBox.userData;
+    u.ring.material.opacity = 0.55 + 0.4 * Math.sin(time * 4);
+    u.sign.position.y = u.y0 + Math.sin(time * 2) * 0.15;
+    u.sign.visible = protAlive > 0;
+  }
   updateHud(dt);
 }
 const clock = new THREE.Timer();
