@@ -18,7 +18,7 @@ const RC = ISLAND_R / S;
 const GRAV = 24;
 const MAXD = 7000;
 const START_MONEY = 5000;
-const COUNTDOWN = 25;
+const COUNTDOWN = 15;
 const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
 const pick = a => a[(Math.random() * a.length) | 0];
 const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
