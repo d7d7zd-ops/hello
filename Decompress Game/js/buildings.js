@@ -88,7 +88,7 @@ class Builder {
 /* ---------------- styles ---------------- */
 
 function pagoda(B) {
-  const roof = B.pick(['#2f6f6a', '#3c5a78', '#4c8f5e']), wall = B.pick(['#b8322e', '#c2412f', '#a83a2c']);
+  const roof = B.pick(['#2f6f6a', '#3c5a78', '#4c8f5e', '#5a4a7a', '#7a5a3a']), wall = B.pick(['#b8322e', '#c2412f', '#a83a2c', '#c25a2a']);
   const lat = '#f3d48a', gold = '#e8b64a', stone = '#d9d0c2';
   const tiers = B.ri(5, 8);
   let hs = B.ri(4, 5);
@@ -124,7 +124,7 @@ function pagoda(B) {
 }
 
 function castle(B) {
-  const stone = ['#9e9a92', '#8c887f', '#a8a49b'], white = '#f6f2ea', roof = B.pick(['#4a5160', '#3f5a6b', '#555a66']), gold = '#e8b64a';
+  const stone = ['#9e9a92', '#8c887f', '#a8a49b'], white = '#f6f2ea', roof = B.pick(['#4a5160', '#3f5a6b', '#555a66', '#3f5f4f', '#5a4f4a']), gold = '#e8b64a';
   const B0 = B.ri(8, 9);
   for (let j = 0; j < 6; j++) {
     const h = B0 - Math.floor(j * 0.5);
@@ -191,7 +191,7 @@ function canal(B) {
 }
 
 function deco(B) {
-  const lime = B.pick(['#eadfcc', '#e3d6c0', '#d9d3c9']), gold = '#d9a648', dark = '#5b6b7a';
+  const lime = B.pick(['#eadfcc', '#e3d6c0', '#d9d3c9', '#dfe6ea', '#e9d2c4']), gold = B.pick(['#d9a648', '#c9b28a', '#5aa39a']), dark = B.pick(['#5b6b7a', '#4a5a6a', '#6b5b6a']);
   let half = B.ri(6, 7), y = 0;
   const secs = [B.ri(16, 22), B.ri(10, 14), B.ri(7, 9)];
   for (let j = 0; j < secs[0]; j++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) B.put(a, j, b, steel('#5d6472'));
@@ -243,7 +243,7 @@ function church(B) {
 
 function palace(B) {
   const sand = B.pick(['#ead2a4', '#e6c896', '#f0dcb4']), tile = '#2a7bb8', arch = '#1f5f6a', gold = '#e3b04b';
-  const domeCol = B.pick(['#3bb0a6', '#e3b04b', '#3d8fd1']);
+  const domeCol = B.pick(['#3bb0a6', '#e3b04b', '#3d8fd1', '#2e9e6a', '#1f5fa8', '#c9524a']);
   const hw = B.ri(8, 10), hd = 6, H = 8;
   B.shell(-hw, 0, -hd, hw * 2 + 1, H, hd * 2 + 1, 4, (a, b, j, o) => {
     if (!o.edge) return '#dcc49a';
@@ -270,7 +270,7 @@ function palace(B) {
 }
 
 function santorini(B) {
-  const white = '#fbfaf5', blue = B.pick(['#2f6fd6', '#2a5fb8', '#3b7fe0']);
+  const white = '#fbfaf5', blue = B.pick(['#2f6fd6', '#2a5fb8', '#3b7fe0', '#1f9ac0', '#5a6fd8']);
   const plots = [];
   for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) {
     if ((gx || gz) && B.r() < 0.2) continue;
@@ -299,7 +299,7 @@ function santorini(B) {
 }
 
 function clock(B) {
-  const sand = B.pick(['#cdb07a', '#c9a96f', '#d4b884']), line = '#a98b55', spire = B.pick(['#3f5a4e', '#4a5160']), gold = '#e8b64a';
+  const sand = B.pick(['#cdb07a', '#c9a96f', '#d4b884', '#b9a68f', '#c79d7f']), line = '#a98b55', spire = B.pick(['#3f5a4e', '#4a5160', '#5a3f3f', '#3f4a6a']), gold = '#e8b64a';
   const half = 4, H = B.ri(30, 36), tx = -6;
   B.shell(tx - half, 0, -half, half * 2 + 1, H, half * 2 + 1, 4, (a, b, j, o) => {
     if (!o.edge) return '#b89b66';
@@ -337,14 +337,14 @@ function clock(B) {
 }
 
 export const STYLES = [
-  { id: 'cn', country: '中国', title: '飞檐宝塔', cities: ['北京', '西安', '苏州', '杭州'], color: '#c2412f', gen: pagoda, v: 3.2 },
-  { id: 'jp', country: '日本', title: '天守阁', cities: ['姬路', '大阪', '名古屋', '熊本'], color: '#4a5160', gen: castle, v: 3.0 },
-  { id: 'nl', country: '荷兰', title: '运河排屋', cities: ['阿姆斯特丹', '代尔夫特', '乌得勒支'], color: '#e07a2f', gen: canal, v: 2.4 },
-  { id: 'us', country: '美国', title: '装饰艺术大楼', cities: ['纽约', '芝加哥', '迈阿密'], color: '#2d6cc0', gen: deco, v: 2.6 },
-  { id: 'ru', country: '俄罗斯', title: '洋葱顶教堂', cities: ['莫斯科', '圣彼得堡', '喀山'], color: '#2f9e6b', gen: church, v: 3.4 },
-  { id: 'me', country: '中东', title: '穹顶宫殿', cities: ['伊斯法罕', '迪拜', '开罗'], color: '#c9962f', gen: palace, v: 2.8 },
-  { id: 'gr', country: '希腊', title: '蓝顶白屋', cities: ['圣托里尼', '米科诺斯', '雅典'], color: '#2f6fd6', gen: santorini, v: 2.5 },
-  { id: 'uk', country: '英国', title: '哥特钟楼', cities: ['伦敦', '约克', '牛津'], color: '#8a6a3a', gen: clock, v: 2.9 },
+  { id: 'cn', bg: '#ffe9d6', country: '中国', title: '飞檐宝塔', cities: ['北京', '西安', '苏州', '杭州'], color: '#c2412f', gen: pagoda, v: 3.2 },
+  { id: 'jp', bg: '#fbe8dc', country: '日本', title: '天守阁', cities: ['姬路', '大阪', '名古屋', '熊本'], color: '#4a5160', gen: castle, v: 3.0 },
+  { id: 'nl', bg: '#fde6d8', country: '荷兰', title: '运河排屋', cities: ['阿姆斯特丹', '代尔夫特', '乌得勒支'], color: '#e07a2f', gen: canal, v: 2.4 },
+  { id: 'us', bg: '#dde9f4', country: '美国', title: '装饰艺术大楼', cities: ['纽约', '芝加哥', '迈阿密'], color: '#2d6cc0', gen: deco, v: 2.6 },
+  { id: 'ru', bg: '#e2efe2', country: '俄罗斯', title: '洋葱顶教堂', cities: ['莫斯科', '圣彼得堡', '喀山'], color: '#2f9e6b', gen: church, v: 3.4 },
+  { id: 'me', bg: '#f8e5bd', country: '中东', title: '穹顶宫殿', cities: ['伊斯法罕', '迪拜', '开罗'], color: '#c9962f', gen: palace, v: 2.8 },
+  { id: 'gr', bg: '#d9ecfa', country: '希腊', title: '蓝顶白屋', cities: ['圣托里尼', '米科诺斯', '雅典'], color: '#2f6fd6', gen: santorini, v: 2.5 },
+  { id: 'uk', bg: '#efe4d2', country: '英国', title: '哥特钟楼', cities: ['伦敦', '约克', '牛津'], color: '#8a6a3a', gen: clock, v: 2.9 },
 ];
 
 // Keep only blocks that connect to the ground, so nothing floats at the start.

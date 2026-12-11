@@ -208,6 +208,34 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
 .tool.sale .tp{color:#e5484d}
 .tool[hidden]{display:none!important}
 body.fever #dock{box-shadow:0 6px 0 #e0a21f,0 0 0 4px #ffd34d,0 0 40px rgba(255,190,60,.6)}
+/* sticky company bar */
+#market{padding-top:0}
+.mtop{position:sticky;top:0;z-index:4;margin:0 calc(-1 * max(4vw,16px)) 18px;padding:14px max(4vw,16px) 12px;padding-right:max(4vw,240px);background:rgba(251,246,238,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(90,64,40,.08)}
+#market .mtop header{max-width:none;margin:0 0 10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#market .mtop h1{font-size:30px}
+.mtop .bal{color:var(--sub);font-size:14px}.mtop .bal b{color:var(--cash);font-size:17px}
+.mtop .tabs{margin-left:auto}
+.mtop .tabs .key{height:42px;padding:0 16px}
+.mtop .newsbar{max-width:none;margin:0;box-shadow:none;border:2px solid #f0e4d2}
+.newsbar[hidden]{display:none}
+.lot .mtags{position:absolute;left:12px;bottom:10px;display:flex;gap:6px;flex-wrap:wrap}
+.mt{padding:3px 9px 3px 7px;border-radius:999px;font-size:12px;font-weight:600;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.08);display:inline-flex;align-items:center;gap:5px}
+.mt::before{content:'';width:9px;height:9px;border-radius:2px}
+.mt.wood{color:#b8502a}.mt.wood::before{background:linear-gradient(#ffb347,#e8443a);border-radius:50% 50% 2px 2px}
+.mt.steel{color:#4a5160}.mt.steel::before{background:#5d6472}
+.mt.glass{color:#2a7bb8}.mt.glass::before{background:#9fcdf2;transform:rotate(45deg)}
+.mt.q{color:#fff;background:#45394a}.mt.q::before{background:#ffd34d}
+.lot .meta{margin:0;font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
+.lot .price{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.lot .price>div{display:flex;flex-direction:column;line-height:1.1}
+.lot .price .net{text-align:right}
+.lot .net b{color:var(--cash);font-size:22px}
+.mod mark{background:none;color:var(--mc);font-weight:700;font-size:15px}.mod s{color:var(--sub)}
+.up.more{justify-content:center;color:var(--sub);background:#f6efe4}
+.coin{position:fixed;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,#ffc94a 45%,#e0a21f);box-shadow:0 2px 0 #b07a00;z-index:30;pointer-events:none}
+#money.bump{animation:bump .35s cubic-bezier(.3,1.8,.5,1)}
+@keyframes bump{40%{transform:scale(1.15)}}
+@media (max-width:760px){.mtop{position:relative;padding-right:max(4vw,16px);padding-top:64px}#market .mtop h1{font-size:24px}.mtop .tabs{margin-left:0}}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;text-shadow:0 2px 10px rgba(69,57,74,.4);transition:opacity .5s;pointer-events:none;z-index:20}
 .touch-only{display:none}
 @media (pointer:coarse){.touch-only{display:inline}.mouse-only{display:none}}
@@ -234,15 +262,16 @@ body.fever #dock{box-shadow:0 6px 0 #e0a21f,0 0 0 4px #ffd34d,0 0 40px rgba(255,
 <div id="load">拆迁公司开张中…</div>
 
 <section id="market" aria-label="拆迁市场">
-  <header>
-    <div>
+  <div class="mtop">
+    <header>
       <h1>拆拆拆迁公司</h1>
-      <p><span id="rankChip" class="rankchip"></span> 余额 <b id="mMoney" style="color:var(--cash)"></b></p>
-    </div>
-    <nav class="tabs"><button class="key" data-tab="market">拆迁市场</button><button class="key" data-tab="hq">公司升级</button><button class="key" data-tab="honor">荣誉室</button></nav>
-  </header>
+      <span id="rankChip" class="rankchip"></span>
+      <span class="bal">余额 <b id="mMoney"></b></span>
+      <nav class="tabs"><button class="key" data-tab="market">拆迁市场</button><button class="key" data-tab="hq">公司升级</button><button class="key" data-tab="honor">荣誉室</button></nav>
+    </header>
+    <div class="newsbar" id="newsbar"><span>今日行情</span><b id="news"></b><button id="refresh" class="key">刷新市场</button></div>
+  </div>
   <div id="p-market">
-    <div class="newsbar"><span>今日行情</span><b id="news"></b><button id="refresh" class="key">刷新市场</button></div>
     <div id="relief" hidden><span>手头有点紧？公司可以申请一笔拆迁补贴继续经营。</span><button id="reliefBtn" class="key">申请补贴 +$3,000</button></div>
     <div id="list"></div>
   </div>
