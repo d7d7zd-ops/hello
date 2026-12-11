@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createAudio } from './audio.js';
-import { generate, generateCluster, STYLES } from './buildings.js';
+import { generate, generateCluster, generateWonder, WONDERS, STYLES } from './buildings.js';
 
 /* =========================================================================
    Constants & voxel grid
@@ -18,7 +18,6 @@ const RC = ISLAND_R / S;
 const GRAV = 24;
 const MAXD = 7000;
 const START_MONEY = 5000;
-const COUNTDOWN = 15;
 const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
 const pick = a => a[(Math.random() * a.length) | 0];
 const fmt = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -154,15 +153,19 @@ const terrainMat = patchBlock(new THREE.MeshStandardMaterial({ roughness: 0.9 })
 /* =========================================================================
    World (rebuilt for every contract)
    ========================================================================= */
-let BI = [], BJ = [], BK = [], BC = [], BM = [], BEX = [], BOWN = [];
+let BI = [], BJ = [], BK = [], BC = [], BM = [], BEX = [], BOWN = [], BH = [], BPIPE = [], BPROT = [];
+// BH: special material  0 none · 1 steel · 2 wood · 3 vault · 4 pipe
+const HCODE = { steel: 1, wood: 2, vault: 3, pipe: 4 };
 let NB = 0, alive = new Uint8Array(0), BX = new Int32Array(0), visit = new Uint32Array(0), queue = new Int32Array(0);
 let staticMeshes = [], terrain = null, flowers = null;
-let targetTotal = 0, targetAlive = 0;
+let targetTotal = 0, targetAlive = 0, protTotal = 0, protAlive = 0;
+const pipes = [];
+let protectBox = null;
 const tanks = [];
 const staticDirty = [false, false, false], colorDirty = [false, false, false];
 const staticAnims = new Map(), flashes = new Map();
 
-function put(i, j, k, spec, ex = -1, own = 0) {
+function put(i, j, k, spec, ex = -1, own = 0, prot = 0) {
   if (!inGrid(i, j, k)) return false;
   const id = gidx(i, j, k);
   if (grid[id]) return false;
@@ -171,16 +174,18 @@ function put(i, j, k, spec, ex = -1, own = 0) {
   const c = new THREE.Color(hex);
   c.offsetHSL(0, 0, rand(-0.03, 0.03));
   if (spec.k) c.multiplyScalar(spec.k);
-  BI.push(i); BJ.push(j); BK.push(k); BC.push(c); BM.push(m); BEX.push(ex); BOWN.push(own);
+  BI.push(i); BJ.push(j); BK.push(k); BC.push(c); BM.push(m); BEX.push(ex); BOWN.push(prot ? 0 : own);
+  BH.push(HCODE[spec.h] || 0); BPIPE.push(spec.pid ?? -1); BPROT.push(prot);
   grid[id] = BI.length;
   return true;
 }
 const free = (i, j, k) => inGrid(i, j, k) && !grid[gidx(i, j, k)];
-function tree(x, z, hgt, rad) {
-  for (let j = 0; j < hgt; j++) put(x, j, z, '#9b6f50');
+const woodSpec = c => ({ c, m: MAT_MATTE, h: 'wood' });
+function tree(x, z, hgt, rad, prot = 0, thick = 1) {
+  for (let j = 0; j < hgt; j++) for (let a = 0; a < thick; a++) for (let b = 0; b < thick; b++) put(x + a, j, z + b, woodSpec('#9b6f50'), -1, 0, prot);
   const cy = Math.round(hgt + rad - 1), r = Math.ceil(rad);
   for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++)
-    if (Math.hypot(a, b * 0.9, c) <= rad + 0.2) put(x + a, cy + b, z + c, pick(['#78c96e', '#8bd47a', '#68bd6a']));
+    if (Math.hypot(a, b * 0.9, c) <= rad + 0.2) put(x + a, cy + b, z + c, woodSpec(pick(prot ? ['#4fae5a', '#5cbf63', '#3f9c50'] : ['#78c96e', '#8bd47a', '#68bd6a'])), -1, 0, prot);
 }
 function lamp(i, k) {
   for (let j = 0; j < 6; j++) put(i, j, k, '#6c7184');
@@ -198,8 +203,11 @@ function gasTank(i0, k0) {
 
 function clearWorld() {
   grid.fill(0);
-  for (const A of [BI, BJ, BK, BC, BM, BEX, BOWN]) A.length = 0;
-  tanks.length = 0;
+  for (const A of [BI, BJ, BK, BC, BM, BEX, BOWN, BH, BPIPE, BPROT]) A.length = 0;
+  tanks.length = 0; pipes.length = 0;
+  if (typeof burning !== 'undefined') burning.clear();
+  if (protectBox) { scene.remove(protectBox); protectBox = null; }
+  protTotal = protAlive = 0;
   for (const m of staticMeshes) { scene.remove(m); m.dispose(); }
   staticMeshes = [];
   nD = 0; debrisMesh.count = 0; hm.fill(0);
@@ -216,12 +224,48 @@ function clearWorld() {
 
 function buildWorld(listing) {
   clearWorld();
-  for (const [i, j, k, spec] of listing.blocks) put(i, j, k, spec, -1, 1);
-  targetTotal = targetAlive = BI.length;
-  // surroundings: gas tanks, lamps and trees around the building
+  const mod = listing.mod ? listing.mod.id : null;
+  for (const [i, j, k, spec, part] of listing.blocks) put(i, j, k, spec, -1, 1, mod === 'protect' && listing.cluster && part === listing.protectPart ? 1 : 0);
+  // mystery lots: a fat one is all glass and vaults, a hard one is full of steel
+  if (listing.mystery) {
+    const steelC = new THREE.Color('#5d6472');
+    for (let b = 0; b < BI.length; b++) {
+      if (!BOWN[b] || BH[b] || BM[b] !== MAT_MATTE || Math.random() > 0.3) continue;
+      if (listing.mystery === 'hard') { BH[b] = 1; BC[b].lerp(steelC, 0.75); }
+      else { BM[b] = MAT_GLASS; BC[b].set('#9fcdf2'); }
+    }
+  }
+  placeSpecials(listing);
   const fr = listing.maxR + 3;
+  if (mod === 'protect' && !listing.cluster) {
+    let ok = false;
+    for (let n = 0; n < 40 && !ok; n++) {
+      const a = rand(0, Math.PI * 2), r = Math.min(RC - 6, fr + rand(2, 5));
+      const i = Math.round(Math.cos(a) * r), k = Math.round(Math.sin(a) * r);
+      let fits = true;
+      for (let x = -4; x <= 5 && fits; x++) for (let z = -4; z <= 5 && fits; z++) for (let y = 0; y < 13; y++) if (!free(i + x, y, k + z)) { fits = false; break; }
+      if (fits) { tree(i, k, 6, 3.6, 1, 2); ok = true; }
+    }
+    if (!ok) listing.mod = null;
+  }
+  targetTotal = targetAlive = BOWN.reduce((s, o) => s + o, 0);
+  protTotal = protAlive = BPROT.reduce((s, o) => s + o, 0);
+  if (protTotal) {
+    const box = new THREE.Box3();
+    for (let b = 0; b < BI.length; b++) if (BPROT[b]) box.expandByPoint(_v.set(BI[b] * S, BJ[b] * S + S / 2, BK[b] * S));
+    box.expandByScalar(0.6);
+    const size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+    const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+    protectBox = new THREE.Group();
+    protectBox.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#3ddc84', transparent: true, opacity: 0.1, depthWrite: false })));
+    protectBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: '#2fbf6e' })));
+    protectBox.position.copy(ctr);
+    scene.add(protectBox);
+  }
+  // surroundings: gas tanks, lamps and trees around the building
+  const tankCount = mod === 'quiet' ? 0 : save.tech.network >= 2 ? 3 + (Math.random() < 0.5 ? 1 : 0) : 2;
   let placed = 0;
-  for (let n = 0; n < 12 && placed < 2; n++) {
+  for (let n = 0; n < 24 && placed < tankCount; n++) {
     const a = rand(0, Math.PI * 2), r = Math.min(fr, RC - 5);
     if (gasTank(Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r))) placed++;
   }
@@ -239,6 +283,7 @@ function buildWorld(listing) {
   }
   NB = BI.length;
   alive = new Uint8Array(NB).fill(1);
+  glints.clear();
   BX = new Int32Array(NB);
   visit = new Uint32Array(NB); queue = new Int32Array(NB);
   const counts = [0, 0, 0];
@@ -256,6 +301,42 @@ function buildWorld(listing) {
     staticAnims.set(b, { t: -(0.1 + BJ[b] * 0.018 + rand(0, 0.25)) });
   }
   buildTerrain(listing.maxR, listing.cluster);
+}
+// hidden vaults and gas pipes inside the building's floors
+function placeSpecials(listing) {
+  const spots = [];
+  const n0 = BI.length;
+  for (let b = 0; b < n0; b++) {
+    if (!BOWN[b] || BJ[b] < 1 || BH[b]) continue;
+    const i = BI[b], j = BJ[b] + 1, k = BK[b];
+    if (!free(i, j, k) || !free(i, j + 1, k)) continue;
+    let enclosed = true;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let hit = false;
+      for (let s = 1; s <= 7; s++) if (inGrid(i + dx * s, j, k + dz * s) && grid[gidx(i + dx * s, j, k + dz * s)]) { hit = true; break; }
+      if (!hit) { enclosed = false; break; }
+    }
+    if (enclosed) spots.push([i, j, k]);
+  }
+  for (let n = spots.length - 1; n > 0; n--) { const m = Math.floor(Math.random() * (n + 1)); [spots[n], spots[m]] = [spots[m], spots[n]]; }
+  let v = 0, s = 0;
+  for (; v < (listing.vaults || 0) && s < spots.length; s++) {
+    const [i, j, k] = spots[s];
+    if (put(i, j, k, { c: '#ffcf3a', m: MAT_GLOW, k: 1.25, h: 'vault' })) v++;
+  }
+  for (let p = 0; p < (listing.pipes || 0) && s < spots.length; s++) {
+    const [i, j, k] = spots[s];
+    for (const [dx, dz] of [[1, 0], [0, 1]]) {
+      let len = 0;
+      while (len < 14 && free(i + dx * len, j, k + dz * len) && inGrid(i + dx * len, j - 1, k + dz * len) && grid[gidx(i + dx * len, j - 1, k + dz * len)]) len++;
+      if (len < 4) continue;
+      const id = pipes.length, cells = [];
+      for (let q = 0; q < len; q++) { put(i + dx * q, j, k + dz * q, { c: '#d8342c', m: MAT_MATTE, h: 'pipe', pid: id }, -1, 1); cells.push(BI.length - 1); }
+      pipes.push({ cells, fired: false });
+      p++;
+      break;
+    }
+  }
 }
 function setStatic(b, s) {
   const mesh = staticMeshes[BM[b]], A = mesh.instanceMatrix.array, o = BX[b] * 16;
@@ -609,7 +690,38 @@ let collapseDirty = false, collapseCd = 0;
 let combo = 0, comboT = 0, comboMoney = 0;
 const HOT = new THREE.Color('#ffb070');
 const pendingBlasts = [];
-let glassBroken = 0, lastGlass = 0;
+let glassBroken = 0, lastGlass = 0, steelHit = 0;
+
+/* ---- fire: wood burns, spreads to touching wood, and pays when it falls ---- */
+const burning = new Map();
+const FLAME = ['#ffe07a', '#ffa13d', '#ff6a3a'].map(c => new THREE.Color(c));
+const CHAR = new THREE.Color('#3a2018');
+function ignite(b) { if (alive[b] && BH[b] === 2 && !burning.has(b) && burning.size < 700) burning.set(b, { t: rand(1.4, 2.4) }); }
+let fireAcc = 0, crackleT = 0;
+function updateFire(dt) {
+  if (!burning.size) return;
+  fireAcc += dt; crackleT -= dt;
+  const spread = fireAcc > 0.22;
+  if (spread) fireAcc = 0;
+  let n = 0;
+  for (const [b, f] of burning) {
+    if (!alive[b]) { burning.delete(b); continue; }
+    f.t -= dt;
+    const x = BI[b] * S, y = BJ[b] * S + S / 2, z = BK[b] * S;
+    if (n++ < 260 && Math.random() < 0.3) sparks.emit(x + rand(-0.2, 0.2), y + 0.2, z + rand(-0.2, 0.2), rand(-0.4, 0.4), rand(1.5, 3), rand(-0.4, 0.4), pick(FLAME), rand(0.45, 0.8), rand(0.35, 0.6), { grav: -2, drag: 1 });
+    if (n < 40 && Math.random() < 0.03) puffs.emit(x, y + 0.4, z, rand(-0.3, 0.3), rand(1, 2), rand(-0.3, 0.3), pick(GREY_PUFF), rand(0.3, 0.5), rand(1, 1.6), { rise: 1.2 });
+    setStaticColor(b, _c2.copy(BC[b]).lerp(CHAR, Math.min(0.85, 0.3 + (1 - f.t / 2.4) * 0.6)));
+    if (spread) for (const [a, c, e] of NBR6) {
+      const i = BI[b] + a, j = BJ[b] + c, k = BK[b] + e;
+      if (!inGrid(i, j, k)) continue;
+      const id = grid[gidx(i, j, k)];
+      if (id && BH[id - 1] === 2 && Math.random() < (c === 1 ? 0.6 : 0.35)) ignite(id - 1);
+    }
+    if (f.t <= 0) { burning.delete(b); lastImpact.set(x, y - 2, z); destroyBlock(b, rand(-1, 1), rand(0.5, 2), rand(-1, 1), true, 0); collapseDirty = true; }
+  }
+  if (crackleT <= 0) { crackleT = 0.18; sfx.crackle(Math.min(1, burning.size / 120)); }
+}
+const NBR6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 function destroyBlock(b, vx, vy, vz, hot, shard = 0, flash = 0) {
   alive[b] = 0; combo++; comboT = 1.1;
@@ -617,7 +729,14 @@ function destroyBlock(b, vx, vy, vz, hot, shard = 0, flash = 0) {
   setStatic(b, 0);
   staticAnims.delete(b);
   if (flashes.delete(b)) setStaticColor(b, BC[b]);
-  if (BOWN[b]) { targetAlive--; earn(game.contract ? game.contract.v : 0); }
+  if (BOWN[b]) { targetAlive--; earn(game.v || 0); }
+  if (BPROT[b]) protAlive--;
+  burning.delete(b);
+  if (BH[b] === 3) vaultPrize(b);
+  if (BH[b] === 4 && BPIPE[b] >= 0 && !pipes[BPIPE[b]].fired) {
+    const pp = pipes[BPIPE[b]]; pp.fired = true;
+    pp.cells.forEach((cb, q) => pendingBlasts.push({ p: new THREE.Vector3(BI[cb] * S, BJ[cb] * S + S / 2, BK[cb] * S), t: 0.08 + q * 0.05, r: 1.5, pow: 7 }));
+  }
   const x = BI[b] * S, y = BJ[b] * S + S / 2, z = BK[b] * S;
   _c.copy(BC[b]); _c.r = Math.min(1, _c.r); _c.g = Math.min(1, _c.g); _c.b = Math.min(1, _c.b);
   if (hot) _c.lerp(HOT, 0.55);
@@ -634,12 +753,12 @@ function destroyBlock(b, vx, vy, vz, hot, shard = 0, flash = 0) {
     }
   }
   const ex = BEX[b];
-  if (ex >= 0 && !tanks[ex].fired) { tanks[ex].fired = true; pendingBlasts.push({ p: tanks[ex].p.clone(), t: 0.14 }); }
+  if (ex >= 0 && !tanks[ex].fired) { tanks[ex].fired = true; pendingBlasts.push({ p: tanks[ex].p.clone(), t: 0.14, r: 3.0, pow: 12, big: true, fire: true }); }
 }
 function blast(c, radius, power, o = {}) {
   const ci = cellI(c.x), cj = cellJ(c.y), ck = cellI(c.z);
-  const glassR = radius * 1.5, flashR = radius + 1.1;
-  const R = Math.ceil(Math.max(glassR, flashR) / S) + 1;
+  const glassR = o.glassR || radius * 1.5, flashR = radius + 1.1, sy = o.sy || 1, fireR = radius * 1.4;
+  const R = Math.ceil(Math.max(glassR, flashR, o.fire ? fireR : 0) / S) + 1;
   let count = 0;
   for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) for (let dk = -R; dk <= R; dk++) {
     const i = ci + di, j = cj + dj, k = ck + dk;
@@ -648,9 +767,11 @@ function blast(c, radius, power, o = {}) {
     if (!id) continue;
     const b = id - 1;
     const dx = i * S - c.x, dy = j * S + S / 2 - c.y, dz = k * S - c.z;
-    const d = Math.hypot(dx, dy, dz);
+    const d = Math.hypot(dx, dy / sy, dz);
     const lim = BM[b] === MAT_GLASS && !o.precise ? glassR : radius * (o.precise ? 1 : rand(0.8, 1.12));
+    if (o.fire && BH[b] === 2 && d < fireR) ignite(b);
     if (d > lim) { if (o.flash !== false && d < flashR) flashes.set(b, 0.16); continue; }
+    if (BH[b] === 1 && !o.pierce) { flashes.set(b, 0.2); steelHit++; continue; }
     const f = Math.max(0, 1 - d / radius);
     let nx, ny, nz;
     if (d < 0.01) { _v.randomDirection(); nx = _v.x; ny = Math.abs(_v.y); nz = _v.z; } else { nx = dx / d; ny = dy / d; nz = dz / d; }
@@ -696,7 +817,7 @@ function collapseCheck() {
   cx /= fall.length; cz /= fall.length;
   let dx = cx - lastImpact.x, dz = cz - lastImpact.z;
   const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-  const lean = rand(0.25, 0.45), n0 = nD;
+  const lean = rand(0.25, 0.45) * (save.news && save.news.type === 'typhoon' ? 1.8 : 1), n0 = nD;
   for (const b of fall) {
     const h = (BJ[b] - minJ) * S;
     destroyBlock(b, dx * h * lean + rand(-0.3, 0.3), rand(-0.6, 0.2), dz * h * lean + rand(-0.3, 0.3), false, 0);
@@ -968,6 +1089,7 @@ const TOOLS = {
   meteor: { name: '陨石', cost: 350, color: '#ffa51f', dark: '#d9800a', radius: 4.3 },
   tornado: { name: '龙卷风', cost: 600, color: '#3fb3a6', dark: '#24877c', radius: 2.2 },
   hole: { name: '黑洞', cost: 1200, color: '#7a4fe0', dark: '#5733b0', radius: 4.8 },
+  orbital: { name: '轨道炮', cost: 0, color: '#3aa7e0', dark: '#1f7cb0', radius: 2.4 },
 };
 const ORDER = ['hammer', 'bomb', 'ball', 'laser', 'rocket', 'meteor', 'tornado', 'hole'];
 let tool = 'hammer';
@@ -1007,7 +1129,9 @@ function updateHammers(dt) {
     if (!h.done && t >= 0.24) {
       h.done = true;
       const n2 = h.hit.normal, p = h.hit.point;
-      const cnt = blast(p.clone().addScaledVector(n2, -0.25), TOOLS.hammer.radius, 7, { bias: _v2.copy(n2).multiplyScalar(-2.5).setY(1.5), shards: 2 });
+      const L3 = lvl('hammer') >= 3;
+      const cnt = blast(p.clone().addScaledVector(n2, -0.25), toolR('hammer'), 7, { bias: _v2.copy(n2).multiplyScalar(-2.5).setY(1.5), shards: 2, pierce: L3, glassR: L3 ? 4.5 : 0 });
+      if (L3) { const rg = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, depthWrite: false, side: THREE.DoubleSide })); rg.position.copy(p); rg.quaternion.setFromUnitVectors(_v.set(0, 0, 1), n2); scene.add(rg); let tt = 0; fx.push(dt => { tt += dt; rg.scale.setScalar(0.5 + tt * 14); rg.material.opacity = 1 - tt / 0.3; if (tt > 0.3) { scene.remove(rg); rg.material.dispose(); return false; } return true; }); }
       puff(p.x, p.y, p.z, 4 + Math.min(6, cnt >> 1), 2.2, 1);
       for (let k = 0; k < 10; k++) { _v.randomDirection(); sparks.emit(p.x, p.y, p.z, _v.x * 5, Math.abs(_v.y) * 5 + 2, _v.z * 5, pick(SPARK_COLS), rand(0.2, 0.35), rand(0.3, 0.6), { drag: 2, grav: 12 }); }
       shake(0.32); sfx.thud();
@@ -1071,8 +1195,9 @@ function updateBombs(dt) {
     if (b.state === 'boom') {
       scene.remove(b.g); bombs.splice(n, 1);
       const c = b.pos.clone();
-      blast(c, TOOLS.bomb.radius, 10, { shards: 1 });
-      explosionFx(c, TOOLS.bomb.radius, false);
+      if (lvl('bomb') >= 3) blast(c, toolR('bomb') * 1.6, 10, { shards: 1, sy: 0.3, bias: _v2.set(0, 1.5, 0) });
+      else blast(c, toolR('bomb'), 10, { shards: 1 });
+      explosionFx(c, toolR('bomb'), false);
       shake(0.65); sfx.boom(1);
     }
   }
@@ -1083,9 +1208,10 @@ function updatePendingBlasts(dt) {
     pb.t -= dt;
     if (pb.t > 0) continue;
     pendingBlasts.splice(n, 1);
-    blast(pb.p, 3.0, 12, { shards: 1, bias: _v2.set(0, 2, 0) });
-    explosionFx(pb.p, 3.0, true);
-    shake(0.8); sfx.boom(1.5);
+    blast(pb.p, pb.r, pb.pow, { shards: 1, bias: _v2.set(0, 2, 0), fire: !!pb.fire });
+    explosionFx(pb.p, pb.r, !!pb.big);
+    shake(pb.big ? 0.8 : 0.25);
+    if (pb.big) sfx.boom(1.5); else if (rocketBoomCd <= 0) { rocketBoomCd = 0.06; sfx.boom(0.4); }
   }
 }
 
@@ -1094,6 +1220,14 @@ const balls = [];
 const cableMat = std('#4a4e5c', { roughness: 0.6, metalness: 0.4 });
 const cableGeo = new THREE.CylinderGeometry(0.07, 0.07, 1, 8).translate(0, 0.5, 0);
 function useBall(hit) {
+  if (lvl('ball') >= 3) {
+    const d = _v3.copy(hit.point).sub(camera.position); d.y = 0; d.normalize();
+    const side = new THREE.Vector3(-d.z, 0, d.x).multiplyScalar(1.6);
+    spawnBall({ point: hit.point.clone().add(side), normal: hit.normal }, true);
+    spawnBall({ point: hit.point.clone().sub(side), normal: hit.normal }, true);
+  } else spawnBall(hit, false);
+}
+function spawnBall(hit, flaming) {
   const d = _v.copy(hit.point).sub(camera.position); d.y = 0; d.normalize();
   const center = hit.point.clone().addScaledVector(hit.normal, 0.9);
   if (hit.normal.y > 0.5) center.y = hit.point.y + 0.9;
@@ -1103,7 +1237,8 @@ function useBall(hit) {
   const cable = new THREE.Mesh(cableGeo, cableMat);
   const hook = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.6), std('#ffc94a')); hook.position.copy(pivot);
   scene.add(g, cable, hook);
-  balls.push({ g, cable, hook, pivot, d: d.clone(), L, t: 0, last: null, hitT: 0 });
+  if (flaming) g.children[0].material = std('#5a2a1a', { emissive: '#ff5a1f', emissiveIntensity: 1.2, roughness: 0.4 });
+  balls.push({ g, cable, hook, pivot, d: d.clone(), L, t: 0, last: null, hitT: 0, flaming });
   sfx.whoosh(0.9);
 }
 function updateBalls(dt) {
@@ -1122,7 +1257,8 @@ function updateBalls(dt) {
     if (b.last && u < 1 && th > -0.95) {
       const vel = _v3.copy(pos).sub(b.last).divideScalar(Math.max(dt, 1e-3));
       const sp = vel.length();
-      const cnt = blast(pos, TOOLS.ball.radius, 5 + sp * 0.35, { bias: vel.clone().multiplyScalar(0.45), shards: 1, flash: false });
+      const cnt = blast(pos, toolR('ball'), 5 + sp * 0.35, { bias: vel.clone().multiplyScalar(0.45), shards: 1, flash: false, pierce: true, fire: b.flaming });
+      if (b.flaming && Math.random() < 0.8) sparks.emit(pos.x, pos.y, pos.z, rand(-1, 1), rand(0, 2), rand(-1, 1), pick(FLAME), rand(0.6, 1), 0.4, { grav: -2 });
       if (cnt && b.hitT <= 0) { b.hitT = 0.18; sfx.thud(); sfx.crumble(cnt * 3); shake(0.3); puff(pos.x, pos.y, pos.z, 3, 2, 1); }
     }
     b.last = (b.last || new THREE.Vector3()).copy(pos);
@@ -1137,8 +1273,9 @@ function useRocket(hit) {
   const side = _v2.set(-back.z, 0, back.x);
   const t1 = new THREE.Vector3().crossVectors(hit.normal, Math.abs(hit.normal.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
   const t2 = new THREE.Vector3().crossVectors(hit.normal, t1).normalize();
-  for (let n = 0; n < 8; n++) {
-    const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * 2.6;
+  const N = lvl('rocket') >= 3 ? 14 : 8, spread = 2.6 * (1 + 0.12 * Math.min(lvl('rocket'), 2));
+  for (let n = 0; n < N; n++) {
+    const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * spread;
     const target = hit.point.clone().addScaledVector(t1, Math.cos(a) * r).addScaledVector(t2, Math.sin(a) * r);
     const start = hit.point.clone().addScaledVector(back, 26).addScaledVector(side, rand(-9, 9)); start.y = Math.max(2, hit.point.y * 0.3) + rand(0, 3);
     const ctrl = start.clone().lerp(target, 0.5); ctrl.y += rand(9, 14);
@@ -1168,7 +1305,7 @@ function updateRockets(dt) {
     sparks.emit(p.x, p.y, p.z, rand(-1, 1), rand(-1, 1), rand(-1, 1), pick(SPARK_COLS), rand(0.3, 0.5), 0.2, { drag: 2 });
     if (k >= 1) {
       scene.remove(r.mesh); rockets.splice(n, 1);
-      blast(r.target, 1.7, 8, { shards: 1 });
+      blast(r.target, 1.7, 8, { shards: 1, fire: true });
       explosionFx(r.target, 1.7, false);
       shake(0.22);
       if (rocketBoomCd <= 0) { rocketBoomCd = 0.07; sfx.boom(0.5); }
@@ -1179,6 +1316,13 @@ function updateRockets(dt) {
 // --- meteor ---
 const meteors = [];
 function useMeteor(hit) {
+  launchMeteor(hit, toolR('meteor'), 0);
+  if (lvl('meteor') >= 3) for (let n = 1; n <= 2; n++) {
+    const a = rand(0, Math.PI * 2);
+    launchMeteor({ point: hit.point.clone().add(_v3.set(Math.cos(a) * rand(4, 6), 0, Math.sin(a) * rand(4, 6))), normal: hit.normal }, 2.4, n * 0.45);
+  }
+}
+function launchMeteor(hit, radius, delay) {
   const right = _v.set(1, 0, 0).applyQuaternion(camera.quaternion); right.y = 0; right.normalize();
   const end = hit.point.clone();
   const start = end.clone().addScaledVector(right, Math.random() < 0.5 ? 22 : -22).add(_v2.set(rand(-6, 6), 38, rand(-6, 6)));
@@ -1190,17 +1334,21 @@ function useMeteor(hit) {
   warn.position.copy(hit.point).addScaledVector(hit.normal, 0.05);
   warn.quaternion.setFromUnitVectors(_v.set(0, 0, 1), hit.normal);
   scene.add(rock, warn);
-  meteors.push({ rock, warn, start, end, t: 0, dur: 1.15 });
+  if (radius < 3) rock.scale.setScalar(0.6);
+  meteors.push({ rock, warn, start, end, t: -delay, dur: 1.15, radius });
+  rock.visible = delay <= 0;
   sfx.whoosh(1.15);
 }
 function updateMeteors(dt, time) {
   for (let n = meteors.length - 1; n >= 0; n--) {
     const m = meteors[n];
     m.t += dt;
+    if (m.t < 0) continue;
+    m.rock.visible = true;
     const k = Math.min(1, m.t / m.dur);
     m.rock.position.lerpVectors(m.start, m.end, k * k);
     m.rock.rotation.x += dt * 5; m.rock.rotation.y += dt * 3;
-    m.warn.scale.setScalar(TOOLS.meteor.radius * (1.1 - 0.25 * k) * (1 + 0.05 * Math.sin(time * 20)));
+    m.warn.scale.setScalar(m.radius * (1.1 - 0.25 * k) * (1 + 0.05 * Math.sin(time * 20)));
     m.warn.material.opacity = 0.4 + 0.5 * Math.abs(Math.sin(time * 12));
     const p = m.rock.position;
     for (let s = 0; s < 6; s++) sparks.emit(p.x + rand(-0.6, 0.6), p.y + rand(-0.6, 0.6), p.z + rand(-0.6, 0.6), rand(-1, 1), rand(-1, 1), rand(-1, 1), pick(SPARK_COLS), rand(0.6, 1.3), rand(0.2, 0.45), { drag: 2 });
@@ -1208,8 +1356,8 @@ function updateMeteors(dt, time) {
     if (k >= 1) {
       scene.remove(m.rock, m.warn); m.warn.material.dispose();
       meteors.splice(n, 1);
-      blast(m.end, TOOLS.meteor.radius, 12, { bias: _v2.set(0, 2, 0), shards: 1 });
-      explosionFx(m.end, TOOLS.meteor.radius, true);
+      blast(m.end, m.radius, 12, { bias: _v2.set(0, 2, 0), shards: 1, fire: true });
+      explosionFx(m.end, m.radius, true);
       puff(m.end.x, m.end.y, m.end.z, 14, 7, 2.2);
       shake(1.2); sfx.boom(2);
     }
@@ -1223,7 +1371,7 @@ function useTornado(hit) {
   const pos = new THREE.Vector3(hit.point.x, 0, hit.point.z);
   const a = rand(0, Math.PI * 2);
   scene.add(g);
-  tornados.push({ g, rings, pos, vel: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(1.2), t: 0, life: 7, acc: 0 });
+  tornados.push({ g, rings, pos, vel: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(1.2), t: 0, life: 7 + (lvl('tornado') >= 3 ? 4 : 0) + (save.news && save.news.type === 'typhoon' ? 3 : 0), acc: 0, w: 1 + 0.12 * Math.min(lvl('tornado'), 2) + (lvl('tornado') >= 3 ? 0.2 : 0) });
   sfx.wind(7);
 }
 function updateTornados(dt, time) {
@@ -1250,14 +1398,14 @@ function updateTornados(dt, time) {
       T0.acc -= 0.06;
       const ci = cellI(T0.pos.x), ck = cellI(T0.pos.z);
       for (let j = 0; j < 34; j++) {
-        const rr = (0.9 + j * S * 0.13) * s, R = Math.ceil(rr / S);
+        const rr = (0.9 + j * S * 0.13) * s * T0.w, R = Math.ceil(rr / S);
         for (let di = -R; di <= R; di++) for (let dk = -R; dk <= R; dk++) {
           const i = ci + di, k = ck + dk;
           if (!inGrid(i, j, k)) continue;
           const id = grid[gidx(i, j, k)];
           if (!id) continue;
           const dx = i * S - T0.pos.x, dz = k * S - T0.pos.z, d = Math.hypot(dx, dz) || 0.01;
-          if (d > rr || Math.random() > 0.3) continue;
+          if (d > rr || Math.random() > 0.3 || BH[id - 1] === 1) continue;
           destroyBlock(id - 1, -dz / d * 9 - dx / d, rand(5, 9), dx / d * 9 - dz / d, false, 0, 0.1);
         }
       }
@@ -1330,7 +1478,21 @@ function updateHoles(dt, time) {
     }
     if (h.t >= h.life) {
       scene.remove(h.g); holes.splice(n, 1);
-      blast(h.c, 2.4, 14, { shards: 1 });
+      if (lvl('hole') >= 3) {
+        // singularity collapse: yank everything nearby toward the centre
+        const ci = cellI(h.c.x), cj = cellJ(h.c.y), ck = cellI(h.c.z), R = Math.ceil(9 / S);
+        for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) for (let dk = -R; dk <= R; dk++) {
+          const i = ci + di, j = cj + dj, k = ck + dk;
+          if (!inGrid(i, j, k)) continue;
+          const id = grid[gidx(i, j, k)];
+          if (!id) continue;
+          const dx = h.c.x - i * S, dy = h.c.y - (j * S + S / 2), dz = h.c.z - k * S, d = Math.hypot(dx, dy, dz) || 0.01;
+          if (d > 9 * rand(0.75, 1)) continue;
+          destroyBlock(id - 1, dx / d * 14, dy / d * 10 + 3, dz / d * 14, false, 0, 0.14);
+        }
+        collapseDirty = true;
+      }
+      blast(h.c, 2.4, 14, { shards: 1, pierce: true });
       explosionFx(h.c, 3.2, true);
       shake(1.0); sfx.boom(2);
     }
@@ -1350,10 +1512,29 @@ const beamHit = new THREE.Mesh(sphereGeo, new THREE.MeshBasicMaterial({ color: h
 beam.add(beamCore, beamGlow);
 beam.visible = beamHit.visible = false;
 scene.add(beam, beamHit);
-let laserOn = false, laserAcc = 0;
+let laserOn = false, laserAcc = 0, refractCd = 0;
+const refrMat = new THREE.MeshBasicMaterial({ color: hdr('#9ff0ff', 3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const refrGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 6, 1, true).translate(0, 0.5, 0);
+// laser mastery: shattered glass splits the beam into extra rays that cut deeper
+function refract(p, n) {
+  for (let q = 0; q < 3; q++) {
+    const dir = new THREE.Vector3(rand(-1, 1), rand(-0.4, 0.4), rand(-1, 1)).normalize();
+    if (dir.dot(n) > 0) dir.addScaledVector(n, -2 * dir.dot(n));
+    const o = p.clone().addScaledVector(n, -0.3);
+    const hit = raycast(new THREE.Ray(o, dir));
+    const end = hit && hit.dist < 12 ? hit.point : o.clone().addScaledVector(dir, 12);
+    if (hit && hit.dist < 12) blast(end, 0.7, 3, { hot: true, precise: true, pierce: true, flash: false, shards: 0 });
+    const m = new THREE.Mesh(refrGeo, refrMat);
+    m.position.copy(o); m.quaternion.setFromUnitVectors(UP, _v.copy(end).sub(o).normalize()); m.scale.set(1, o.distanceTo(end), 1);
+    scene.add(m);
+    let t = 0;
+    fx.push(dt => { t += dt; m.scale.x = m.scale.z = Math.max(0.01, 1 - t / 0.15); if (t > 0.15) { scene.remove(m); return false; } return true; });
+  }
+}
 const ufoTarget = new THREE.Vector3(0, 16, 0);
 function stopLaser() { if (laserOn) { laserOn = false; sfx.laserOff(); } }
 function updateLaser(dt, hit, time) {
+  refractCd -= dt;
   ufo.visible = tool === 'laser' && game.mode === 'play';
   if (!ufo.visible) { beam.visible = beamHit.visible = false; return; }
   if (hit) {
@@ -1370,7 +1551,7 @@ function updateLaser(dt, hit, time) {
   const firing = laserOn && hit;
   beam.visible = beamHit.visible = !!firing;
   if (!firing) return;
-  if (!charge(TOOLS.laser.cost * dt, true)) { stopLaser(); return; }
+  if (game.feverT <= 0 && !charge(toolPrice('laser') * dt, true)) { stopLaser(); return; }
   const from = _v.set(0, -0.6, 0).applyMatrix4(ufo.matrixWorld);
   const dir = _v2.copy(hit.point).sub(from);
   const len = dir.length();
@@ -1383,24 +1564,114 @@ function updateLaser(dt, hit, time) {
   laserAcc += dt;
   while (laserAcc > 0.035) {
     laserAcc -= 0.035;
-    blast(hit.point.clone().addScaledVector(hit.normal, -0.18), TOOLS.laser.radius, 3.5, { hot: true, bias: _v.copy(hit.normal).multiplyScalar(3).setY(2.5), shards: 0, precise: true, flash: false });
+    const g0 = glassBroken;
+    blast(hit.point.clone().addScaledVector(hit.normal, -0.18), toolR('laser'), 3.5, { hot: true, bias: _v.copy(hit.normal).multiplyScalar(3).setY(2.5), shards: 0, precise: true, flash: false, pierce: true });
+    for (let k = -1; k <= 1; k++) for (let q = -1; q <= 1; q++) {
+      const id = inGrid(cellI(hit.point.x) + k, cellJ(hit.point.y) + q, cellI(hit.point.z)) && grid[gidx(cellI(hit.point.x) + k, cellJ(hit.point.y) + q, cellI(hit.point.z))];
+      if (id && BH[id - 1] === 2 && Math.random() < 0.15) ignite(id - 1);
+    }
+    if (lvl('laser') >= 3 && glassBroken > g0 && refractCd <= 0) { refractCd = 0.12; refract(hit.point, hit.normal); }
   }
   for (let k = 0; k < 4; k++) sparks.emit(hit.point.x, hit.point.y, hit.point.z, hit.normal.x * 4 + rand(-3, 3), hit.normal.y * 4 + rand(1, 5), hit.normal.z * 4 + rand(-3, 3), pick(SPARK_COLS), rand(0.15, 0.3), rand(0.25, 0.5), { drag: 1.5, grav: 14 });
   if (Math.random() < 0.25) puff(hit.point.x, hit.point.y, hit.point.z, 1, 1, 0.6);
   shake(0.03);
 }
-const USE = { hammer: useHammer, bomb: useBomb, ball: useBall, rocket: useRocket, meteor: useMeteor, tornado: useTornado, hole: useHole };
+// --- orbital cannon (fever reward / vault ticket): a pillar of light through the whole building ---
+const orbMat = new THREE.MeshBasicMaterial({ color: hdr('#8fdcff', 3), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+function useOrbital(hit) {
+  const p = hit.point;
+  const beamM = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 70, 24, 1, true).translate(0, 35, 0), orbMat);
+  beamM.position.set(p.x, 0, p.z);
+  scene.add(beamM);
+  let t = 0;
+  fx.push(dt => { t += dt; const k = t / 0.8; beamM.scale.set(Math.max(0.01, 1 - k * k) * (1 + Math.random() * 0.1), 1, Math.max(0.01, 1 - k * k)); if (k >= 1) { scene.remove(beamM); beamM.geometry.dispose(); return false; } return true; });
+  for (let y = 48; y >= 0; y -= 0.9) blast(_v3.set(p.x, y, p.z), 2.4, 8, { pierce: true, shards: 0, flash: false, bias: _v2.set(0, -2, 0) });
+  explosionFx(new THREE.Vector3(p.x, Math.max(0.5, p.y), p.z), 3.2, true);
+  shake(1.1); sfx.boom(2);
+}
+const USE = { hammer: useHammer, bomb: useBomb, ball: useBall, rocket: useRocket, meteor: useMeteor, tornado: useTornado, hole: useHole, orbital: useOrbital };
 
 /* =========================================================================
-   Economy, market and contracts
+   Persistent company save: money, rank, tech, tool mastery, tickets, records
    ========================================================================= */
-const game = { mode: 'market', money: START_MONEY, contract: null, earned: 0, spent: 0, countdown: -1, ending: 0, listings: [] };
-try { const m = parseFloat(localStorage.getItem('cczz-money')); if (isFinite(m)) game.money = m; } catch (e) { /* storage unavailable */ }
-let saveT = 0;
-function saveMoney() { try { localStorage.setItem('cczz-money', String(Math.round(game.money))); } catch (e) { /* ignore */ } }
+const RANKS = [
+  { id: 'D', name: 'D 级 · 小包工头', tools: 4, maxCount: 2700, clusters: 0, cost: 0 },
+  { id: 'C', name: 'C 级 · 拆迁队', tools: 6, maxCount: 3600, clusters: 0, cost: 12000 },
+  { id: 'B', name: 'B 级 · 拆迁公司', tools: 7, maxCount: 1e9, clusters: 1, cost: 30000 },
+  { id: 'A', name: 'A 级 · 爆破集团', tools: 8, maxCount: 1e9, clusters: 2, cost: 70000 },
+  { id: 'S', name: 'S 级 · 天灾工程', tools: 8, maxCount: 1e9, clusters: 2, cost: 150000 },
+];
+const TECH = {
+  overtime: { name: '加班许可', max: 3, costs: [2000, 5000, 12000], desc: l => `80% 后倒计时 ${[15, 18, 22, 25][l]} 秒` },
+  purify: { name: '废料提纯', max: 3, costs: [3000, 8000, 18000], desc: l => l ? `所有方块单价 +${l * 10}%` : '方块按原价回收' },
+  network: { name: '人脉关系', max: 2, costs: [1500, 6000], desc: l => ['没有门路', '每轮市场免费刷新 1 次', '免费刷新 + 现场煤气罐 3～4 个'][l] },
+  magnet: { name: '残骸磁铁', max: 2, costs: [2500, 9000], desc: l => ['—', '倒计时中金光标出零散残块', '标出并自动震碎零散残块'][l] },
+};
+const TOOL_UP = {
+  hammer: { costs: [600, 1500, 4000], special: '震荡大锤', sdesc: '震碎周围一大圈玻璃，还能敲穿钢筋' },
+  bomb: { costs: [1200, 3000, 8000], special: '定向聚能炸药', sdesc: '爆炸压扁成横向切割，一炸切断整层' },
+  ball: { costs: [1500, 4000, 10000], special: '烈焰双排铁球', sdesc: '两颗燃烧铁球并排横扫，点燃木结构' },
+  laser: { costs: [1500, 4000, 10000], special: '玻璃折射', sdesc: '打碎玻璃时折射出多道激光' },
+  rocket: { costs: [2500, 6000, 15000], special: '集束火箭', sdesc: '一次发射 14 枚火箭' },
+  meteor: { costs: [4000, 9000, 22000], special: '流星群', sdesc: '主陨石后再追加两颗小陨石' },
+  tornado: { costs: [6000, 14000, 30000], special: '超级龙卷', sdesc: '持续 +4 秒，范围更大' },
+  hole: { costs: [10000, 22000, 45000], special: '奇点坍缩', sdesc: '消失时把周围建筑猛拉向中心扯断' },
+};
+const CURIO_SETS = [
+  { name: '古代珍宝', color: '#c9962f', items: ['法老面具', '青铜鼎', '传国玉玺', '黄金皇冠', '青花瓷瓶', '翡翠圣杯'] },
+  { name: '奇葩收藏', color: '#7a4fe0', items: ['黄金马桶', '恐龙化石', '镶钻怀表', '外星人模型', '签名电吉他', '古董留声机'] },
+];
+const MODS = {
+  protect: { name: '精准爆破', color: '#2fbf6e', desc: l => l.cluster ? '绿框里的那栋楼要保住，损坏不能超过 5%' : '楼旁的百年古树要保住，损坏不能超过 5%', reward: '奖励 ×2，失败扣 30% 楼价违约金' },
+  quiet: { name: '静音环保', color: '#3aa7e0', desc: () => '禁用炸弹、火箭雨、陨石，现场没有煤气罐', reward: '每块单价 +50%' },
+  budget: { name: '极限预算', color: '#e0a21f', desc: () => '整单工具花费不超过 $150', reward: '达成额外奖励 $2,000' },
+  blitz: { name: '闪电强拆', color: '#e5484d', desc: () => '进场直接开始 35 秒倒计时', reward: '拆到 80% 以上奖励 ×2' },
+};
+const QUIET_BAN = ['bomb', 'rocket', 'meteor'];
+
+const save = {
+  money: START_MONEY, rank: 0, tech: { overtime: 0, purify: 0, network: 0, magnet: 0 }, tools: {}, tickets: {},
+  bosses: [], curios: [], news: null,
+  stats: { blocks: 0, contracts: 0, perfect: 0, bestCombo: 0, earned: 0, vaults: 0, styleH: {} },
+};
+(function loadSave() {
+  try {
+    const raw = localStorage.getItem('cczz-save');
+    if (raw) {
+      const d = JSON.parse(raw);
+      for (const k of Object.keys(save)) {
+        if (d[k] === undefined) continue;
+        if (save[k] && typeof save[k] === 'object' && !Array.isArray(save[k])) Object.assign(save[k], d[k]); else save[k] = d[k];
+      }
+    } else {
+      const m = parseFloat(localStorage.getItem('cczz-money'));
+      if (isFinite(m)) save.money = m;
+    }
+  } catch (e) { /* storage unavailable: play without saving */ }
+})();
+function saveGame() { try { localStorage.setItem('cczz-save', JSON.stringify(save)); } catch (e) { /* ignore */ } }
+
+const game = { mode: 'market', tab: 'market', contract: null, earned: 0, spent: 0, vaultCash: 0, countdown: -1, ending: 0, listings: [], v: 0, fever: 0, feverT: 0, feverN: 0, freeRefresh: false };
+Object.defineProperty(game, 'money', { get: () => save.money, set: v => { save.money = v; } });
+
+const lvl = t => save.tools[t] || 0;
+const toolR = t => TOOLS[t].radius * (1 + 0.12 * Math.min(lvl(t), 2));
+const rankOfTool = t => RANKS.findIndex(r => ORDER.indexOf(t) < r.tools);
+const unlocked = t => t !== 'orbital' && ORDER.indexOf(t) < RANKS[save.rank].tools;
+const banned = t => game.contract && game.contract.mod && game.contract.mod.id === 'quiet' && QUIET_BAN.includes(t);
+const setsDone = () => CURIO_SETS.filter(cs => cs.items.every(x => save.curios.includes(x))).length;
+const incomeMult = () => (1 + 0.1 * save.tech.purify) * (1 + 0.1 * setsDone());
+const countdownLen = () => [15, 18, 22, 25][save.tech.overtime];
+function toolPrice(t) {
+  let p = TOOLS[t].cost;
+  if (save.news && save.news.type === 'sale' && save.news.tool === t) p *= 0.5;
+  return p;
+}
 function earn(v) {
   if (game.mode !== 'play') return;
   game.money += v; game.earned += v; comboMoney += v;
+  save.stats.blocks++;
+  if (game.feverT <= 0) game.fever = Math.min(100, game.fever + (combo >= 10 ? 0.12 : 0.03));
 }
 function charge(amount, silent) {
   if (game.money < amount) {
@@ -1419,27 +1690,104 @@ function noMoney() {
   moneyEl.classList.remove('shake'); void moneyEl.offsetWidth; moneyEl.classList.add('shake');
   sfx.fail();
 }
+function banner(text) {
+  mileEl.textContent = text;
+  mileEl.classList.remove('show'); void mileEl.offsetWidth; mileEl.classList.add('show');
+  mileT = 2.2;
+}
+function vaultPrize(b) {
+  if (game.mode !== 'play') return;
+  const x = BI[b] * S, y = BJ[b] * S + S / 2, z = BK[b] * S;
+  for (let n = 0; n < 40; n++) { _v.randomDirection(); sparks.emit(x, y, z, _v.x * 6, Math.abs(_v.y) * 6 + 2, _v.z * 6, pick(GOLD_COLS), rand(0.25, 0.45), rand(0.6, 1.2), { grav: 9, drag: 1, twinkle: true }); }
+  save.stats.vaults++;
+  const left = CURIO_SETS.flatMap(cs => cs.items).filter(x2 => !save.curios.includes(x2));
+  const r = Math.random();
+  if (r < 0.25 && left.length) {
+    const c = pick(left);
+    save.curios.push(c);
+    const set = CURIO_SETS.find(cs => cs.items.includes(c));
+    banner(`古董：${c}！`);
+    if (set.items.every(x2 => save.curios.includes(x2))) setTimeout(() => banner(`集齐「${set.name}」· 收益永久 +10%`), 2300);
+  } else if (r < 0.45) {
+    const t = pick(['rocket', 'meteor', 'tornado', 'hole', 'orbital']);
+    save.tickets[t] = (save.tickets[t] || 0) + 1;
+    banner(`免费券：${TOOLS[t].name} ×1`);
+    updateDock();
+  } else {
+    const cash = roundTo(rand(500, 2000) * (1 + save.rank * 0.3), 10);
+    game.money += cash; game.vaultCash += cash;
+    floatMoney(cash);
+    banner(`金库 +${fmt(cash)}`);
+  }
+  sfx.coin();
+  saveGame();
+}
 
-function makeListing(maxBid, cluster = false) {
-  for (let tries = 0; tries < 30; tries++) {
-    const si = Math.floor(Math.random() * STYLES.length), seed = (Math.random() * 1e9) | 0;
-    const g = cluster ? generateCluster(seed) : generate(si, seed);
-    const v = Math.round(g.style.v * rand(0.85, 1.2) * 10) / 10;
+/* ---- market news, listings, contract modifiers ---- */
+function rollNews() {
+  const r = Math.random();
+  if (r < 0.3) {
+    const a = Math.floor(Math.random() * STYLES.length);
+    let b2 = Math.floor(Math.random() * STYLES.length); if (b2 === a) b2 = (a + 3) % STYLES.length;
+    return { type: 'style', styles: [a, b2], text: `今日砖石紧缺：${STYLES[a].country}、${STYLES[b2].country}风格建筑回收单价 +35%` };
+  }
+  if (r < 0.55) {
+    const pool = ORDER.slice(1, RANKS[save.rank].tools);
+    const t = pick(pool);
+    return { type: 'sale', tool: t, text: `军火商清库存：本轮${TOOLS[t].name}半价（$${TOOLS[t].cost / 2}${TOOLS[t].perSec ? '/秒' : ''}）` };
+  }
+  if (r < 0.7) return { type: 'typhoon', text: '台风过境：楼体倒塌更猛烈，龙卷风持续 +3 秒' };
+  if (r < 0.85) return { type: 'scrap', text: '废品价格上涨：所有建筑回收单价 +15%' };
+  return { type: 'vault', text: '传闻老楼藏宝：本轮每栋楼多藏 2 个金库' };
+}
+function baseV(styleV, si) {
+  let v = styleV * rand(0.85, 1.2);
+  const nw = save.news;
+  if (nw && nw.type === 'style' && nw.styles.includes(si)) v *= 1.35;
+  if (nw && nw.type === 'scrap') v *= 1.15;
+  return Math.round(v * 10) / 10;
+}
+function makeListing(opt = {}) {
+  const rank = RANKS[save.rank];
+  for (let tries = 0; tries < 40; tries++) {
+    const si = opt.si ?? Math.floor(Math.random() * STYLES.length), seed = (Math.random() * 1e9) | 0;
+    const g = opt.cluster ? generateCluster(seed) : generate(si, seed);
+    if (!opt.cluster && g.count > rank.maxCount && tries < 39 && opt.si == null) continue;
+    const v = baseV(g.style.v, opt.cluster ? -1 : si);
     const full = g.count * v;
-    // complexes are sold as a bundle: 15% cheaper per block
-    const price = roundTo(full * rand(0.48, 0.62) * (cluster ? 0.85 : 1), 50);
-    if (maxBid && price > maxBid && tries < 29) continue;
-    return { ...g, si, seed, v, price, bonusBase: roundTo(full * 0.35, 10), status: 'open', thumb: null };
+    let price = full * rand(0.48, 0.62) * (opt.cluster ? 0.85 : 1);
+    const l = { ...g, si, seed, v, bonusBase: roundTo(full * 0.35, 10), status: 'open', thumb: null,
+      vaults: 1 + Math.floor(Math.random() * 3) + (save.news && save.news.type === 'vault' ? 2 : 0), pipes: 1 + (g.count > 2000 ? 1 : 0) };
+    if (opt.mystery) { l.mystery = Math.random() < 0.5 ? 'fat' : 'hard'; price *= 0.6; if (l.mystery === 'fat') l.vaults += 3; }
+    l.price = roundTo(price, 50);
+    if (opt.maxPrice && l.price > opt.maxPrice && tries < 39) continue;
+    return l;
   }
 }
-function refreshMarket() {
-  const L = [];
+function makeWonderListing(idx) {
+  const g = generateWonder(idx);
+  const full = g.count * g.style.v;
+  return { ...g, v: g.style.v, price: roundTo(full * 0.5, 50), bonusBase: roundTo(full * 0.5, 10), status: 'open', thumb: null, vaults: 3, pipes: 2, boss: true };
+}
+function refreshMarket(roll) {
+  if (roll || !save.news) { save.news = rollNews(); game.freeRefresh = save.tech.network >= 1; }
+  const rank = RANKS[save.rank];
   const cheap = Math.max(800, game.money * 0.75);
-  L.push(makeListing(cheap), makeListing(cheap));
-  L.push(makeListing(), makeListing());
-  L.push(makeListing(0, true), makeListing(0, true));
+  const L = [makeListing({ maxPrice: cheap }), makeListing({ maxPrice: cheap })];
+  while (L.length < 6 - rank.clusters) L.push(makeListing({ mystery: L.length === 3 && Math.random() < 0.45 }));
+  for (let n = 0; n < rank.clusters; n++) L.push(makeListing({ cluster: true }));
+  // 2–3 lots carry special contract terms
+  const cand = L.filter(l => !l.mystery).sort(() => Math.random() - 0.5);
+  const nMods = 2 + (Math.random() < 0.4 ? 1 : 0);
+  for (let n = 0; n < nMods && n < cand.length; n++) {
+    const l = cand[n], id = pick(Object.keys(MODS));
+    l.mod = { id };
+    if (id === 'protect' && l.cluster) l.protectPart = Math.floor(Math.random() * l.parts.length);
+  }
   L.sort((a, b) => a.price - b.price);
+  if (!save.bosses.includes(save.rank)) L.unshift(makeWonderListing(save.rank));
   game.listings = L;
+  saveGame();
   renderMarket();
 }
 function buyLot(idx) {
@@ -1447,20 +1795,25 @@ function buyLot(idx) {
   if (!l || l.status !== 'open') return;
   sfx.init();
   if (game.money < l.price) { noMoney(); return; }
-  game.money -= l.price; saveMoney();
+  game.money -= l.price;
   l.status = 'won';
   floatMoney(-l.price);
   sfx.chime();
+  saveGame();
   startContract(l);
 }
 function startContract(l) {
   hideModal();
-  toast(`买下「${l.name}」· 拆到 80% 开始 ${COUNTDOWN} 秒倒计时`);
-  game.contract = l; game.earned = 0; game.spent = 0; game.countdown = -1; game.ending = 0;
+  game.contract = l; game.earned = 0; game.spent = 0; game.vaultCash = 0; game.ending = 0;
+  game.fever = 0; game.feverT = 0;
   game.mode = 'play';
   document.body.classList.remove('mode-market');
   document.body.classList.add('mode-play');
   buildWorld(l);
+  const mod = l.mod ? l.mod.id : null;
+  game.v = l.v * incomeMult() * (mod === 'quiet' ? 1.5 : 1);
+  game.countdown = mod === 'blitz' ? 35 : -1;
+  cdEl.hidden = game.countdown < 0;
   // frame the building
   const H = (l.maxH + 2) * S, R = l.maxR * S;
   controls.target.set(0, Math.min(H * 0.4, 9), 0);
@@ -1470,33 +1823,61 @@ function startContract(l) {
   if (a < 1.1) { dist = Math.min(140, dist * Math.min(1.8, 0.95 / a)); controls.target.y += 4; }
   camera.position.copy(controls.target).addScaledVector(dir, dist);
   controls.update();
-  ctagEl.textContent = l.style.country; ctagEl.style.background = l.style.color;
+  ctagEl.textContent = l.boss ? '世界奇观 · BOSS' : l.style.country; ctagEl.style.background = l.boss ? '#c9962f' : l.style.color;
   cnameEl.textContent = l.name;
-  cdEl.hidden = true;
   milestonesReset();
+  updateDock();
+  if (l.mystery) toast(l.mystery === 'fat' ? '揭晓：肥羊楼！到处是玻璃和金库' : '揭晓：硬骨头！浑身钢筋');
+  else if (l.mod) toast(`${MODS[mod].name}：${MODS[mod].desc(l)}`);
+  else toast(`买下「${l.name}」· 拆到 80% 开始 ${countdownLen()} 秒倒计时`);
   sfx.init();
 }
 function finishContract(reason) {
   if (game.mode !== 'play') return;
   game.mode = 'settle';
   stopLaser();
-  const l = game.contract;
+  const l = game.contract, mod = l.mod ? l.mod.id : null;
   const pct = (1 - targetAlive / targetTotal) * 100;
   const tier = pct >= 99.5 ? { m: 3, t: '完美拆除' } : pct >= 90 ? { m: 1.8, t: '优秀' } : pct >= 80 ? { m: 1, t: '达标' } : { m: 0, t: '未达标' };
-  const bonus = Math.round(l.bonusBase * tier.m);
-  game.money += bonus;
-  const net = game.earned + bonus - l.price - game.spent;
-  saveMoney();
+  let mult = tier.m, extra = 0, modRow = '';
+  if (mod === 'protect') {
+    const dmg = protTotal ? (1 - protAlive / protTotal) * 100 : 0;
+    if (dmg <= 5 && pct >= 80) { mult *= 2; modRow = `<tr><td>精准爆破 · 保护对象损坏 ${dmg.toFixed(1)}%</td><td class="pos">奖励 ×2</td></tr>`; }
+    else { extra -= roundTo(l.price * 0.3, 10); modRow = `<tr><td>精准爆破失败 · 损坏 ${dmg.toFixed(1)}%</td><td class="neg">−${fmt(-extra)}</td></tr>`; }
+  } else if (mod === 'budget') {
+    if (game.spent <= 150 && pct >= 80) { extra += 2000; modRow = `<tr><td>极限预算达成（${fmt(game.spent)}）</td><td class="pos">+$2,000</td></tr>`; }
+    else modRow = `<tr><td>极限预算未达成（${fmt(game.spent)}）</td><td>—</td></tr>`;
+  } else if (mod === 'blitz') {
+    if (pct >= 80) { mult *= 2; modRow = '<tr><td>闪电强拆达成</td><td class="pos">奖励 ×2</td></tr>'; }
+    else modRow = '<tr><td>闪电强拆未达 80%</td><td>—</td></tr>';
+  } else if (mod === 'quiet') modRow = '<tr><td>静音环保 · 单价已 +50%</td><td>—</td></tr>';
+  const bonus = Math.round(l.bonusBase * mult);
+  game.money += bonus + extra;
+  const net = game.earned + game.vaultCash + bonus + extra - l.price - game.spent;
+  // records
+  const st = save.stats;
+  st.contracts++; if (tier.m === 3) st.perfect++;
+  st.earned += Math.max(0, game.earned + game.vaultCash + bonus + extra);
+  let trophy = '';
+  if (pct >= 80) {
+    const h = (l.maxH + 1) * S;
+    const ids = l.boss ? [] : l.cluster ? l.parts.map(q => STYLES.find(s2 => s2.title === q.title).id) : [l.style.id];
+    for (const id of ids) st.styleH[id] = Math.max(st.styleH[id] || 0, h);
+    if (l.boss && !save.bosses.includes(l.wonder)) { save.bosses.push(l.wonder); trophy = `<p class="trophy">获得奖杯「${l.name}」！${l.wonder === save.rank && save.rank < RANKS.length - 1 ? `现在可以去「公司升级」考取 ${RANKS[save.rank + 1].id} 级资质。` : ''}</p>`; }
+  }
+  saveGame();
   if (tier.m) sfx.chime(); else sfx.fail();
   showModal(tier.m ? `${tier.t}！` : '收工', `<p class="big">${l.name}</p>
     <div class="pct-big">${Math.floor(pct)}<small>%</small></div>
     <table class="sheet">
       <tr><td>买楼花费</td><td class="neg">−${fmt(l.price)}</td></tr>
       <tr><td>拆除收入</td><td class="pos">+${fmt(game.earned)}</td></tr>
+      ${game.vaultCash ? `<tr><td>金库收获</td><td class="pos">+${fmt(game.vaultCash)}</td></tr>` : ''}
       <tr><td>工具花费</td><td class="neg">−${fmt(game.spent)}</td></tr>
-      <tr><td>完成奖励 <span class="mult">×${tier.m}</span></td><td class="pos">+${fmt(bonus)}</td></tr>
+      <tr><td>完成奖励 <span class="mult">×${mult}</span></td><td class="pos">+${fmt(bonus)}</td></tr>
+      ${modRow}
       <tr class="tot"><td>净利润</td><td class="${net >= 0 ? 'pos' : 'neg'}">${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}</td></tr>
-    </table>
+    </table>${trophy}
     <p class="note">${reason === 'time' ? '倒计时结束。' : reason === 'full' ? '一块不剩！' : '你提前收工了。'} 80% 拿 ×1 奖励，90% 拿 ×1.8，100% 拿 ×3。</p>`,
     [{ text: '回到拆迁市场', primary: true, fn: openMarket }]);
 }
@@ -1504,8 +1885,76 @@ function openMarket() {
   hideModal();
   game.mode = 'market'; game.contract = null;
   document.body.classList.add('mode-market');
-  document.body.classList.remove('mode-play');
-  refreshMarket();
+  document.body.classList.remove('mode-play', 'fever');
+  showTab('market');
+  refreshMarket(true);
+}
+
+/* ---- fever and scrap magnet ---- */
+function triggerFever() {
+  game.fever = 0; game.feverN++;
+  if (game.feverN % 2) {
+    game.feverT = 6;
+    document.body.classList.add('fever');
+    banner('狂热时间！工具全部免费 6 秒');
+  } else {
+    save.tickets.orbital = (save.tickets.orbital || 0) + 1;
+    banner('狂热奖励：轨道炮 ×1');
+    updateDock();
+    saveGame();
+  }
+  sfx.chime();
+}
+const glints = new Set();
+const GOLD = new THREE.Color('#ffd34d');
+const GOLD_COLS = ['#fff3b0', '#ffd34d', '#ffb21f'].map(c => new THREE.Color(c));
+let scrapT = 0, autoT = 0, scraps = [];
+function findScraps() {
+  const stamp = (visit.stamp = (visit.stamp || 0) + 1), out = [];
+  for (let b0 = 0; b0 < NB; b0++) {
+    if (!alive[b0] || !BOWN[b0] || visit[b0] === stamp) continue;
+    let qh = 0, qt = 0; queue[qt++] = b0; visit[b0] = stamp;
+    while (qh < qt && qt <= 13) {
+      const b = queue[qh++];
+      for (const [a, c, e] of NBR6) {
+        const i = BI[b] + a, j = BJ[b] + c, k = BK[b] + e;
+        if (!inGrid(i, j, k)) continue;
+        const id = grid[gidx(i, j, k)];
+        if (id && BOWN[id - 1] && visit[id - 1] !== stamp) { visit[id - 1] = stamp; queue[qt++] = id - 1; }
+      }
+    }
+    if (qt <= 12) out.push(Array.from(queue.subarray(0, qt)));
+  }
+  return out;
+}
+function updateMagnet(dt) {
+  if (save.tech.magnet < 1 || game.countdown < 0 || game.mode !== 'play') {
+    if (glints.size) { for (const b of glints) if (alive[b]) setStaticColor(b, BC[b]); glints.clear(); }
+    return;
+  }
+  scrapT -= dt;
+  if (scrapT <= 0) {
+    scrapT = 0.5;
+    for (const b of glints) if (alive[b]) setStaticColor(b, BC[b]);
+    glints.clear();
+    scraps = findScraps();
+    for (const comp of scraps) for (const b of comp) glints.add(b);
+  }
+  const k = 0.35 + 0.35 * Math.sin(time * 9);
+  for (const b of glints) if (alive[b] && !burning.has(b)) setStaticColor(b, _c2.copy(BC[b]).lerp(GOLD, k));
+  if (save.tech.magnet >= 2) {
+    autoT -= dt;
+    if (autoT <= 0 && scraps.length) {
+      autoT = 0.9;
+      const comp = scraps.shift();
+      for (const b of comp) if (alive[b]) {
+        const x = BI[b] * S, y = BJ[b] * S + S / 2, z = BK[b] * S;
+        for (let n = 0; n < 3; n++) sparks.emit(x, y, z, rand(-2, 2), rand(1, 4), rand(-2, 2), pick(GOLD_COLS), 0.3, 0.6, { grav: 8 });
+        destroyBlock(b, rand(-1.5, 1.5), rand(2, 4), rand(-1.5, 1.5), false, 0, 0.14);
+      }
+      sfx.thud(); collapseDirty = true;
+    }
+  }
 }
 
 /* =========================================================================
@@ -1553,6 +2002,12 @@ function iconModel(t) {
   }
   if (t === 'tornado') { const tw = makeTornado(); const im = std('#8fcfd8', { roughness: 0.6 }); tw.rings.forEach((r, i) => { r.material = im; r.position.x = Math.sin(i * 0.5) * 0.1 * i; }); g.add(tw.g); }
   if (t === 'hole') { const h = makeHole(); g.add(h.g); }
+  if (t === 'orbital') {
+    const sat = new THREE.Mesh(new THREE.BoxGeometry(1, 0.6, 0.6), std('#d7dbe8', { metalness: 0.4, roughness: 0.3 })); sat.position.y = 2;
+    const pan = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.7), std('#3a6fd8', { roughness: 0.3 })); pan.position.y = 2;
+    const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 2.4, 12), new THREE.MeshBasicMaterial({ color: '#7fd6ff' })); bm.position.y = 0.6;
+    g.add(sat, pan, bm);
+  }
   return g;
 }
 const thumbGround = (() => {
@@ -1586,20 +2041,38 @@ function thumbFor(l) {
    DOM / UI
    ========================================================================= */
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const moneyEl = $('money'), moneyVal = $('moneyVal');
 const pctEl = $('pct'), barEl = $('bar'), earnEl = $('earn'), cdEl = $('cd'), cdNum = $('cdNum');
-const ctagEl = $('ctag'), cnameEl = $('cname');
+const ctagEl = $('ctag'), cnameEl = $('cname'), feverEl = $('feverBar'), modLineEl = $('modline');
 const comboEl = $('combo'), comboN = $('comboN'), comboM = $('comboM'), mileEl = $('mile'), toastEl = $('toast');
 const dock = $('dock'), listEl = $('list');
+let mileT = 0;
 
-dock.innerHTML = ORDER.map((t, n) => {
+const DOCK_TOOLS = [...ORDER, 'orbital'];
+const iconURL = {};
+dock.innerHTML = DOCK_TOOLS.map((t, n) => {
   const T = TOOLS[t];
-  return `<button class="tool key" data-tool="${t}" style="--tc:${T.color};--td:${T.dark}"><kbd>${n + 1}</kbd><img alt=""><span class="tn">${T.name}</span><span class="tp">$${T.cost}${T.perSec ? '/秒' : ''}</span></button>`;
+  return `<button class="tool key" data-tool="${t}" style="--tc:${T.color};--td:${T.dark}">${n < 8 ? `<kbd>${n + 1}</kbd>` : ''}<img alt=""><span class="tn">${T.name}</span><span class="tp"></span><i class="badge"></i></button>`;
 }).join('');
 const toolBtns = [...dock.querySelectorAll('.tool')];
-try { for (const b of toolBtns) b.querySelector('img').src = aux.shoot(iconModel(b.dataset.tool), 160, 160, new THREE.Vector3(0.3, 0.35, 1)); }
+try { for (const b of toolBtns) b.querySelector('img').src = iconURL[b.dataset.tool] = aux.shoot(iconModel(b.dataset.tool), 160, 160, new THREE.Vector3(0.3, 0.35, 1)); }
 catch (e) { console.warn('icon render failed', e); }
-
+function updateDock() {
+  for (const b of toolBtns) {
+    const t = b.dataset.tool, tk = save.tickets[t] || 0;
+    const lock = !unlocked(t) && t !== 'orbital';
+    b.hidden = t === 'orbital' && !tk;
+    b.classList.toggle('locked', lock && !tk);
+    b.classList.toggle('banned', !!banned(t));
+    const p = toolPrice(t);
+    b.querySelector('.tp').textContent = t === 'orbital' ? '免费' : lock ? `${RANKS[rankOfTool(t)].id} 级解锁` : banned(t) ? '本单禁用' : `$${p}${TOOLS[t].perSec ? '/秒' : ''}`;
+    b.classList.toggle('sale', p < TOOLS[t].cost);
+    const bd = b.querySelector('.badge');
+    bd.textContent = tk ? `券×${tk}` : lvl(t) ? '★'.repeat(lvl(t)) : '';
+    bd.className = 'badge' + (tk ? ' tk' : lvl(t) ? ' lv' : '');
+  }
+}
 function setTool(t) {
   tool = t; stopLaser();
   toolBtns.forEach(b => b.classList.toggle('on', b.dataset.tool === t));
@@ -1610,42 +2083,133 @@ function setTool(t) {
 toolBtns.forEach(b => b.addEventListener('click', () => { sfx.init(); sfx.click(); setTool(b.dataset.tool); }));
 setTool('hammer');
 
-function renderMarket() {
+/* ---- market / HQ / honour pages ---- */
+function showTab(t) {
+  game.tab = t;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  for (const id of ['market', 'hq', 'honor']) $('p-' + id).hidden = id !== t;
+  if (t === 'market') renderMarket(); else if (t === 'hq') renderHQ(); else renderHonor();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { sfx.init(); sfx.click(); showTab(b.dataset.tab); }));
+function renderHeader() {
   $('mMoney').textContent = fmt(game.money);
+  $('rankChip').textContent = RANKS[save.rank].name;
+}
+function modChip(l) {
+  if (!l.mod) return '';
+  const M = MODS[l.mod.id];
+  return `<div class="mod" style="--mc:${M.color}"><b>${M.name}</b><span>${esc(M.desc(l))}</span><em>${M.reward}</em></div>`;
+}
+function renderMarket() {
+  renderHeader();
+  $('news').textContent = save.news ? save.news.text : '';
   const open = game.listings.filter(l => l.status === 'open');
   const cheapest = Math.min(...open.map(l => l.price), Infinity);
   $('relief').hidden = !(game.money < 600 || (open.length && game.money < cheapest));
-  $('refresh').innerHTML = open.length ? '刷新市场 <b>$100</b>' : '刷新市场 <b>免费</b>';
+  $('refresh').innerHTML = !open.length || game.freeRefresh ? '刷新市场 <b>免费</b>' : '刷新市场 <b>$100</b>';
   listEl.innerHTML = game.listings.map((l, n) => {
-    if (!l.thumb) { try { l.thumb = thumbFor(l); } catch (e) { l.thumb = ''; } }
+    if (!l.thumb && !l.mystery) { try { l.thumb = thumbFor(l); } catch (e) { l.thumb = ''; } }
     const afford = game.money >= l.price;
-    const est = l.count * l.v + l.bonusBase * 3;
-    return `<article class="lot ${l.status}" data-i="${n}">
-      <div class="pic">${l.thumb ? `<img src="${l.thumb}" alt="">` : ''}<span class="flags">${l.cluster ? `<span class="flag" style="background:${l.style.color}">${l.style.country}</span>` + l.parts.map(q => `<span class="flag" style="background:${q.color}">${q.country}</span>`).join('') : `<span class="flag" style="background:${l.style.color}">${l.style.country}</span>`}</span></div>
+    const vShow = l.v * incomeMult() * (l.mod && l.mod.id === 'quiet' ? 1.5 : 1);
+    const est = l.count * vShow + l.bonusBase * 3;
+    const flags = l.boss ? '<span class="flag" style="background:#c9962f">世界奇观 · BOSS</span>'
+      : l.mystery ? '<span class="flag" style="background:#45394a">神秘违建</span>'
+      : l.cluster ? `<span class="flag" style="background:${l.style.color}">${l.style.country}</span>` + l.parts.map(q => `<span class="flag" style="background:${q.color}">${q.country}</span>`).join('')
+      : `<span class="flag" style="background:${l.style.color}">${l.style.country}</span>`;
+    const pic = l.mystery ? '<div class="cloth"><b>?</b><span>盖着黑布，进场才揭晓</span></div>' : (l.thumb ? `<img src="${l.thumb}" alt="">` : '');
+    const stats = l.mystery
+      ? `<dl><div><dt>占地</dt><dd>约 ${roundTo(l.count, 100).toLocaleString()} 块</dd></div><div><dt>每块</dt><dd>???</dd></div><div><dt>满分奖励</dt><dd>???</dd></div></dl><p class="est">可能是肥羊，也可能是硬骨头，起拍价超低</p>`
+      : `<dl><div><dt>方块</dt><dd>${l.count.toLocaleString()}</dd></div><div><dt>每块</dt><dd>$${vShow.toFixed(1)}</dd></div><div><dt>满分奖励</dt><dd>${fmt(l.bonusBase * 3)}</dd></div></dl>
+         <p class="est">拆光预计回收 <b>${fmt(est)}</b>${l.vaults ? ` · 内藏金库约 ${l.vaults} 个` : ''}</p>`;
+    return `<article class="lot ${l.status}${l.boss ? ' boss' : ''}${l.mystery ? ' myst' : ''}" data-i="${n}">
+      <div class="pic">${pic}<span class="flags">${flags}</span></div>
       <div class="info">
-        <h3>${l.name}</h3>
-        <dl><div><dt>方块</dt><dd>${l.count.toLocaleString()}</dd></div><div><dt>每块</dt><dd>$${l.v.toFixed(1)}</dd></div><div><dt>满分奖励</dt><dd>${fmt(l.bonusBase * 3)}</dd></div></dl>
-        <p class="est">拆光预计回收 <b>${fmt(est)}</b></p>
+        <h3>${esc(l.mystery ? '神秘违建' : l.name)}</h3>
+        ${l.boss ? '<p class="bossnote">拆到 80% 获得奖杯，解锁下一级资质考试</p>' : ''}
+        ${stats}
+        ${modChip(l)}
         ${l.status === 'open' ? `
         <div class="price"><small>售价</small><b>${fmt(l.price)}</b></div>
         <button class="key go" data-act="buy" ${afford ? '' : 'disabled'}>${afford ? '买下并进场' : '余额不足'}</button>`
-        : `<div class="closed">已售出</div>`}
+        : '<div class="closed">已售出</div>'}
       </div></article>`;
   }).join('');
 }
 listEl.addEventListener('click', e => {
   const btn = e.target.closest('button[data-act]');
   if (!btn) return;
-  const n = +btn.closest('.lot').dataset.i;
-  if (btn.dataset.act === 'buy') buyLot(n);
+  if (btn.dataset.act === 'buy') buyLot(+btn.closest('.lot').dataset.i);
 });
 $('refresh').addEventListener('click', () => {
   sfx.init();
   const open = game.listings.some(l => l.status === 'open');
-  if (open) { if (game.money < 100) { noMoney(); return; } game.money -= 100; saveMoney(); }
-  sfx.click(); refreshMarket();
+  if (open && !game.freeRefresh) { if (game.money < 100) { noMoney(); return; } game.money -= 100; }
+  else if (open) game.freeRefresh = false;
+  sfx.click(); refreshMarket(false);
 });
-$('reliefBtn').addEventListener('click', () => { sfx.init(); game.money += 3000; saveMoney(); sfx.chime(); toast('拆迁补贴 +$3,000'); renderMarket(); });
+$('reliefBtn').addEventListener('click', () => { sfx.init(); game.money += 3000; saveGame(); sfx.chime(); toast('拆迁补贴 +$3,000'); renderMarket(); });
+
+function pips(n, max) { return `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`; }
+function renderHQ() {
+  renderHeader();
+  const r = save.rank, next = RANKS[r + 1];
+  const bossDone = save.bosses.includes(r);
+  let rankHtml = `<div class="rank card"><div><small>当前资质</small><h2>${RANKS[r].name}</h2>
+    <p>可用工具：${ORDER.slice(0, RANKS[r].tools).map(t => TOOLS[t].name).join('、')}${RANKS[r].clusters ? ' · 可接建筑群' : ''}</p></div>`;
+  if (next) {
+    rankHtml += `<div class="next"><small>考取 ${next.id} 级资质</small>
+      <ul><li class="${bossDone ? 'ok' : ''}">拆除本级奇观「${WONDERS[r].name}」到 80%</li><li class="${game.money >= next.cost ? 'ok' : ''}">考试费 ${fmt(next.cost)}</li></ul>
+      <p class="unl">解锁：${ORDER.slice(RANKS[r].tools, next.tools).map(t => TOOLS[t].name).join('、') || '更大的楼'}${next.clusters > RANKS[r].clusters ? ' · 更多建筑群' : ''} · 新奇观「${WONDERS[r + 1].name}」</p>
+      <button class="key go" data-rank="1" ${bossDone && game.money >= next.cost ? '' : 'disabled'}>考取 ${next.id} 级</button></div>`;
+  } else rankHtml += `<div class="next"><small>最高资质</small><p>你已经是天灾级拆迁公司了。${save.bosses.includes(r) ? '巴别塔也拆过了！' : `还差最后的奇观「${WONDERS[r].name}」。`}</p></div>`;
+  rankHtml += '</div>';
+  const techHtml = Object.entries(TECH).map(([k, T]) => {
+    const l = save.tech[k], max = l >= T.max;
+    return `<div class="up card"><h3>${T.name} ${pips(l, T.max)}</h3><p>${T.desc(l)}</p>
+      ${max ? '<p class="maxed">已满级</p>' : `<p class="nx">下一级：${T.desc(l + 1)}</p><button class="key go" data-tech="${k}" ${game.money >= T.costs[l] ? '' : 'disabled'}>升级 ${fmt(T.costs[l])}</button>`}</div>`;
+  }).join('');
+  const toolHtml = ORDER.map(t => {
+    const U = TOOL_UP[t], l = lvl(t), max = l >= 3;
+    const nxt = l < 2 ? `范围 +${(l + 1) * 12}%` : `解锁「${U.special}」：${U.sdesc}`;
+    return `<div class="up card tool-up"><img src="${iconURL[t] || ''}" alt=""><div><h3>${TOOLS[t].name} ${pips(l, 3)}</h3>
+      <p>${l >= 3 ? `「${U.special}」：${U.sdesc}` : l ? `范围 +${Math.min(l, 2) * 12}%` : '原厂型号'}</p>
+      ${max ? '<p class="maxed">已满级</p>' : `<p class="nx">下一级：${nxt}</p><button class="key go" data-tool-up="${t}" ${game.money >= U.costs[l] ? '' : 'disabled'}>改装 ${fmt(U.costs[l])}</button>`}
+      ${!unlocked(t) ? `<p class="lockn">${RANKS[rankOfTool(t)].id} 级资质才能在现场使用</p>` : ''}</div></div>`;
+  }).join('');
+  const tk = Object.entries(save.tickets).filter(([, n]) => n > 0);
+  $('p-hq').innerHTML = rankHtml +
+    `<h2 class="sec">公司科技</h2><div class="ups">${techHtml}</div>
+     <h2 class="sec">工具改装 <small>升到 3 星解锁特殊效果</small></h2><div class="ups">${toolHtml}</div>
+     <h2 class="sec">免费券 <small>从金库里开出，进场时直接用，不花钱</small></h2>
+     <p class="tickets">${tk.length ? tk.map(([t, n]) => `<span>${TOOLS[t].name} ×${n}</span>`).join('') : '还没有，砸开楼里的金色保险柜试试'}</p>`;
+}
+$('p-hq').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  sfx.init();
+  if (b.dataset.rank) { const next = RANKS[save.rank + 1]; game.money -= next.cost; save.rank++; banner(`考取 ${next.name}！`); sfx.chime(); }
+  if (b.dataset.tech) { const k = b.dataset.tech; game.money -= TECH[k].costs[save.tech[k]]; save.tech[k]++; sfx.coin(); }
+  if (b.dataset.toolUp) { const t = b.dataset.toolUp; game.money -= TOOL_UP[t].costs[lvl(t)]; save.tools[t] = lvl(t) + 1; sfx.coin(); if (lvl(t) === 3) banner(`解锁「${TOOL_UP[t].special}」！`); }
+  saveGame(); updateDock(); renderHQ();
+  if (b.dataset.rank) refreshMarket(false);
+});
+function renderHonor() {
+  renderHeader();
+  const st = save.stats;
+  const big = [['累计拆除方块', st.blocks.toLocaleString()], ['完成合同', st.contracts], ['完美拆除', st.perfect], ['最高连碎', st.bestCombo.toLocaleString()], ['累计进账', fmt(st.earned)], ['砸开金库', st.vaults]];
+  const styles = STYLES.map(s2 => `<li><span class="flag" style="background:${s2.color}">${s2.country}</span><b>${s2.title}</b><em>${st.styleH[s2.id] ? `最高拆过 ${st.styleH[s2.id].toFixed(1)} 米` : '还没拆过'}</em></li>`).join('');
+  const wonders = WONDERS.map((w, i) => `<li class="${save.bosses.includes(i) ? 'got' : ''}"><svg viewBox="0 0 24 24"><path d="M7 3h10v3a5 5 0 0 1-10 0zM5 4H3v2a4 4 0 0 0 4 4M19 4h2v2a4 4 0 0 1-4 4M12 11v5M8 21h8l-1-5H9z"/></svg><b>${w.name}</b><em>${save.bosses.includes(i) ? '已获得' : `${RANKS[i].id} 级奇观`}</em></li>`).join('');
+  const sets = CURIO_SETS.map(cs => {
+    const done = cs.items.every(x => save.curios.includes(x));
+    return `<div class="set card"><h3 style="color:${cs.color}">${cs.name} ${done ? '<span class="done">已集齐 · 收益 +10%</span>' : `<small>${cs.items.filter(x => save.curios.includes(x)).length}/6 · 集齐收益 +10%</small>`}</h3>
+      <ul>${cs.items.map(x => `<li class="${save.curios.includes(x) ? 'got' : ''}" style="--cc:${cs.color}">${save.curios.includes(x) ? x : '？？？'}</li>`).join('')}</ul></div>`;
+  }).join('');
+  $('p-honor').innerHTML = `<div class="statgrid">${big.map(([k, v]) => `<div class="card"><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+    <h2 class="sec">世界奇观奖杯</h2><ul class="trophies">${wonders}</ul>
+    <h2 class="sec">古董收藏 <small>从楼里的金库开出</small></h2><div class="sets">${sets}</div>
+    <h2 class="sec">八国建筑纪录</h2><ul class="records">${styles}</ul>`;
+}
+
 $('leave').addEventListener('click', () => {
   if (game.mode !== 'play') return;
   const pct = (1 - targetAlive / targetTotal) * 100;
@@ -1672,7 +2236,7 @@ function showModal(title, html, btns) {
 }
 function hideModal() { $('modal').classList.remove('show'); }
 let toastT = 0;
-function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); toastT = 1.6; }
+function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); toastT = 2.2; }
 function floatMoney(amount) {
   const el = document.createElement('span');
   el.className = 'fm ' + (amount < 0 ? 'neg' : 'pos');
@@ -1693,6 +2257,17 @@ function setMouse(e) {
   hasMouse = true;
 }
 function pickHit() { raycaster.setFromCamera(mouse, camera); return raycast(raycaster.ray); }
+// returns true if the tool may fire now (and pays for it)
+function payFor(t) {
+  const tk = save.tickets[t] || 0;
+  if (t === 'orbital') { if (!tk) return false; save.tickets.orbital--; updateDock(); saveGame(); return true; }
+  if (!unlocked(t) && !tk) { toast(`${RANKS[rankOfTool(t)].id} 级资质才能使用${TOOLS[t].name}`); sfx.fail(); return false; }
+  if (banned(t)) { toast('静音环保合同：本单禁用这个工具'); sfx.fail(); return false; }
+  if (game.feverT > 0) return true;
+  if (tk && !TOOLS[t].perSec) { save.tickets[t]--; toast(`用掉一张免费券：${TOOLS[t].name}`); updateDock(); saveGame(); return true; }
+  if (TOOLS[t].perSec) { if (game.money >= 1) return true; noMoney(); return false; }
+  return charge(toolPrice(t));
+}
 canvas.addEventListener('pointerdown', e => {
   pointers.add(e.pointerId);
   sfx.init();
@@ -1700,11 +2275,12 @@ canvas.addEventListener('pointerdown', e => {
   if (game.mode !== 'play') return;
   setMouse(e);
   hideHint();
-  if (tool === 'laser') { if (game.money >= 1) { laserOn = true; sfx.laserOn(); } else noMoney(); return; }
+  if (tool === 'laser') { if (payFor('laser')) { laserOn = true; sfx.laserOn(); } return; }
   const hit = pickHit();
   if (!hit) return;
-  if (!charge(TOOLS[tool].cost)) return;
+  if (!payFor(tool)) return;
   USE[tool](hit);
+  if (tool === 'orbital' && !(save.tickets.orbital > 0)) setTool('hammer');
 });
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || pointers.size <= 1) setMouse(e); });
 addEventListener('pointerup', e => { pointers.delete(e.pointerId); if (e.button === 0 || e.pointerType !== 'mouse') stopLaser(); });
@@ -1714,6 +2290,7 @@ addEventListener('blur', stopLaser);
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '8' && game.mode === 'play') { sfx.init(); setTool(ORDER[+k - 1]); }
+  else if (k === '9' && game.mode === 'play' && save.tickets.orbital > 0) setTool('orbital');
   else if (k === 'm') toggleSound();
 });
 const hintEl = $('hint');
@@ -1737,18 +2314,21 @@ const milestones = [{ at: 80, text: '达标！倒计时开始' }, { at: 90, text
 function milestonesReset() {
   milestones.forEach(m => { m.hit = false; });
   document.querySelectorAll('.tick').forEach(t => t.classList.remove('hit'));
+  shownPct = -1;
 }
-let shownPct = -1, comboShown = 0, mileT = 0, shownMoney = game.money, poorT = 0;
+let shownPct = -1, comboShown = 0, shownMoney = game.money, poorT = 0, saveT = 0, clankT = 0, lastSteel = 0;
 function updateHud(dt) {
-  // money counter eases toward the real value
   shownMoney += (game.money - shownMoney) * Math.min(1, dt * 10);
   if (Math.abs(game.money - shownMoney) < 0.5) shownMoney = game.money;
   moneyVal.textContent = fmt(shownMoney);
-  saveT -= dt; if (saveT <= 0) { saveT = 2; saveMoney(); }
-  noMoneyCd -= dt;
+  saveT -= dt; if (saveT <= 0) { saveT = 2; saveGame(); }
+  noMoneyCd -= dt; clankT -= dt;
+  if (steelHit > lastSteel && clankT <= 0) { clankT = 0.15; sfx.clank(); if (game.mode === 'play' && Math.random() < 0.15) toast('钢筋太硬！用激光、铁球或黑洞'); }
+  lastSteel = steelHit;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove('show'); }
+  if (mileT > 0) { mileT -= dt; if (mileT <= 0) mileEl.classList.remove('show'); }
   poorT -= dt;
-  if (poorT <= 0) { poorT = 0.25; toolBtns.forEach(b => b.classList.toggle('poor', game.money < TOOLS[b.dataset.tool].cost)); }
+  if (poorT <= 0) { poorT = 0.25; toolBtns.forEach(b => b.classList.toggle('poor', game.feverT <= 0 && !(save.tickets[b.dataset.tool] > 0) && game.money < toolPrice(b.dataset.tool))); }
   if (game.mode !== 'play' && game.mode !== 'settle') return;
 
   const raw = targetTotal ? (1 - targetAlive / targetTotal) * 100 : 0;
@@ -1758,16 +2338,29 @@ function updateHud(dt) {
     for (const m of milestones) if (!m.hit && raw >= Math.min(m.at, 99.5)) {
       m.hit = true;
       document.querySelector(`.tick[data-at="${m.at}"]`)?.classList.add('hit');
-      mileEl.textContent = m.text;
-      mileEl.classList.remove('show'); void mileEl.offsetWidth; mileEl.classList.add('show');
-      mileT = 2.2; sfx.chime();
+      banner(m.at === 80 && game.contract && game.contract.mod && game.contract.mod.id === 'blitz' ? '达标！奖励 ×2 已锁定' : m.text);
+      sfx.chime();
     }
   }
-  earnEl.textContent = fmt(game.earned);
-  if (mileT > 0) { mileT -= dt; if (mileT <= 0) mileEl.classList.remove('show'); }
+  earnEl.textContent = fmt(game.earned + game.vaultCash);
+  feverEl.style.width = (game.feverT > 0 ? game.feverT / 6 * 100 : game.fever) + '%';
+  // contract condition line
+  const l = game.contract, mod = l && l.mod ? l.mod.id : null;
+  modLineEl.hidden = !mod;
+  if (mod === 'protect') {
+    const dmg = protTotal ? (1 - protAlive / protTotal) * 100 : 0;
+    modLineEl.innerHTML = `精准爆破 · 保护对象损坏 <b class="${dmg > 5 ? 'neg' : 'pos'}">${dmg.toFixed(1)}%</b> / 5%`;
+  } else if (mod === 'budget') modLineEl.innerHTML = `极限预算 · 已花 <b class="${game.spent > 150 ? 'neg' : 'pos'}">${fmt(game.spent)}</b> / $150`;
+  else if (mod === 'quiet') modLineEl.innerHTML = '静音环保 · 单价 +50% · 禁用爆破类';
+  else if (mod === 'blitz') modLineEl.innerHTML = '闪电强拆 · 拆到 80% 奖励 ×2';
   if (game.mode === 'play') {
-    if (raw >= 80 && game.countdown < 0) { game.countdown = COUNTDOWN; cdEl.hidden = false; }
+    if (game.feverT > 0) { game.feverT -= dt; if (game.feverT <= 0) document.body.classList.remove('fever'); }
+    else if (game.fever >= 100) triggerFever();
+    if (combo > save.stats.bestCombo) save.stats.bestCombo = combo;
+    if (raw >= 80 && game.countdown < 0) { game.countdown = countdownLen(); cdEl.hidden = false; }
     if (game.countdown >= 0) {
+      cdEl.hidden = false;
+      hintEl.style.opacity = '0';
       const before = Math.ceil(game.countdown);
       game.countdown = Math.max(0, game.countdown - dt);
       const now = Math.ceil(game.countdown);
@@ -1819,11 +2412,12 @@ function step(dt) {
     marker.visible = true;
     marker.position.copy(hover.point).addScaledVector(hover.normal, 0.03);
     marker.quaternion.setFromUnitVectors(_v.set(0, 0, 1), hover.normal);
-    marker.scale.setScalar(TOOLS[tool].radius * (1 + 0.04 * Math.sin(time * 6)));
+    marker.scale.setScalar(toolR(tool) * (tool === 'bomb' && lvl('bomb') >= 3 ? 1.6 : 1) * (1 + 0.04 * Math.sin(time * 6)));
   } else marker.visible = false;
 
   updateHammers(dt); updateBombs(dt); updatePendingBlasts(dt); updateBalls(dt); updateRockets(dt);
   updateLaser(dt, hover, time); updateMeteors(dt, time); updateTornados(dt, time); updateHoles(dt, time);
+  updateFire(dt); updateMagnet(dt);
 
   collapseCd -= dt;
   if (collapseDirty && collapseCd <= 0) { collapseDirty = false; collapseCd = 0.07; collapseCheck(); }
@@ -1882,16 +2476,24 @@ function frame() {
 // test hooks
 window.__sim = n => { for (let k = 0; k < n; k++) step(1 / 60); };
 window.__game = game;
+window.__save = save;
+window.__start = (o = {}) => {
+  const l = o.wonder != null ? makeWonderListing(o.wonder) : makeListing(o);
+  if (o.mod) { l.mod = { id: o.mod }; if (o.mod === 'protect' && l.cluster) l.protectPart = 0; }
+  startContract(l);
+  return [l.name, l.count, l.vaults, pipes.length, protTotal, BH.filter(h => h === 1).length, BH.filter(h => h === 2).length];
+};
 window.__use = (t, x, y, z) => { USE[t]({ point: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(0, 1, 0) }); };
 
 // start: show the island with a preview building behind the market
 {
-  const demo = makeListing();
-  buildWorld(demo);
+  buildWorld(generate(Math.floor(Math.random() * STYLES.length), (Math.random() * 1e9) | 0));
   targetTotal = targetAlive = 0;
 }
-refreshMarket();
+updateDock();
+refreshMarket(!save.news);
 document.body.classList.add('mode-market');
+showTab('market');
 const loadEl = $('load');
 loadEl.style.opacity = '0';
 setTimeout(() => loadEl.remove(), 600);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>拆拆小镇</title>
-<meta name="claude:search" content="A 3D voxel demolition tycoon built with three.js. Buy randomly generated buildings in a demolition market in national styles, such as Chinese pagodas, Japanese castles, Dutch canal houses, Russian onion-dome churches and Greek white houses, then smash them on a floating island with eight paid tools from a hammer to a tornado and a black hole. Every block pays out; reach 80% to start a countdown and earn a completion bonus. A stress-relief smashing game with an economy.">
+<meta name="claude:search" content="A 3D voxel demolition tycoon built with three.js. Run a demolition company: buy randomly generated buildings in a demolition market, upgrade tech and tools, climb from D to S rank by toppling world-wonder bosses, in national styles, such as Chinese pagodas, Japanese castles, Dutch canal houses, Russian onion-dome churches and Greek white houses, then smash them on a floating island with eight paid tools from a hammer to a tornado and a black hole. Every block pays out; reach 80% to start a countdown and earn a completion bonus. A stress-relief smashing game with an economy.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -74,7 +74,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
 .tool.on:active{transform:translateY(2px)}
 .tool.on kbd,.tool.on .tp{color:rgba(255,255,255,.92)}
 .tool.poor{opacity:.45}
-#hint{position:fixed;left:16px;top:300px;padding:10px 14px;font-size:13px;color:var(--sub);transition:opacity .8s;max-width:250px;line-height:1.6;border-radius:16px;display:block}
+#hint{position:fixed;left:16px;top:330px;padding:10px 14px;font-size:13px;color:var(--sub);transition:opacity .8s;max-width:250px;line-height:1.6;border-radius:16px;display:block}
 .mode-play #hint.play-ui{display:block!important}
 #hint b{color:var(--ink);font-weight:600}
 #combo{position:fixed;left:0;right:0;top:14%;text-align:center;pointer-events:none;font-weight:700;color:#fff;opacity:0;transition:opacity .3s;text-shadow:0 4px 0 rgba(69,57,74,.3),0 8px 30px rgba(255,106,92,.6)}
@@ -140,6 +140,74 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
 #mBtns{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 #mBtns .key{flex:1;height:50px;font-size:16px}
 
+/* ---- company pages ---- */
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs .key{height:46px;padding:0 18px}
+.tabs .key.on{background:var(--ink);color:#fff;--kd:#2a2230}
+.rankchip{display:inline-block;padding:3px 12px;border-radius:999px;background:#45394a;color:#ffd34d;font-weight:700;font-size:14px;margin-right:6px}
+#market header p{margin-top:8px}
+.newsbar{max-width:1240px;margin:0 auto 18px;padding:10px 12px 10px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border-radius:18px;box-shadow:0 4px 0 #ecdfcc}
+.newsbar span{padding:3px 10px;border-radius:8px;background:#ff6a5c;color:#fff;font-size:13px;font-weight:700}
+.newsbar b{flex:1;min-width:200px;font-size:16px}
+.newsbar .key{height:44px;padding:0 16px}.newsbar .key b{color:var(--cash)}
+.page{max-width:1240px;margin:0 auto}
+.mod{border-radius:12px;padding:8px 10px;background:color-mix(in srgb,var(--mc) 12%,#fff);border:2px solid color-mix(in srgb,var(--mc) 45%,#fff);font-size:13px;line-height:1.45;display:grid;gap:2px}
+.mod b{color:var(--mc);font-size:14px}.mod em{font-style:normal;font-weight:600;color:var(--ink)}
+.lot.boss{border-color:#ffd34d;box-shadow:0 6px 0 #e0a21f,0 0 0 3px #ffd34d,0 16px 32px rgba(224,162,31,.3)}
+.lot.boss .pic{background:linear-gradient(#ffe7a6,#fff6dc)}
+.bossnote{margin:0;font-size:13px;color:#9a6400;font-weight:600}
+.cloth{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:repeating-linear-gradient(135deg,#2e2834 0 14px,#3a3242 14px 28px);color:#fff}
+.cloth b{font-size:72px;line-height:1;color:#ffd34d}.cloth span{font-size:13px;opacity:.8}
+.rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;padding:20px 22px;margin-bottom:8px}
+.rank small,.up small{color:var(--sub);font-size:13px}
+.rank h2{margin:4px 0 6px;font-size:30px}
+.rank p{margin:4px 0;line-height:1.5}
+.rank ul{margin:8px 0;padding:0;list-style:none;display:grid;gap:6px}
+.rank li{padding-left:26px;position:relative}
+.rank li::before{content:'';position:absolute;left:0;top:3px;width:16px;height:16px;border-radius:50%;border:2px solid #d8ccba}
+.rank li.ok::before{background:var(--cash);border-color:var(--cash)}
+.rank .unl{color:var(--sub);font-size:14px}
+.sec{margin:26px 0 12px;font-size:22px}.sec small{font-size:13px;color:var(--sub);font-weight:500;margin-left:6px}
+.ups{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.up{padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.up h3{margin:0;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.up p{margin:0;font-size:14px;line-height:1.45}
+.up .nx{color:var(--sub)}.up .maxed{color:var(--cash);font-weight:600}.up .lockn{color:#c0392b;font-size:12px}
+.up .key.go{margin-top:6px;height:42px}
+.tool-up{flex-direction:row;gap:12px;align-items:flex-start}.tool-up img{width:56px;height:56px;flex:none}.tool-up>div{display:flex;flex-direction:column;gap:4px;flex:1}
+.pips{display:inline-flex;gap:3px}.pips i{width:12px;height:12px;border-radius:3px;background:#eadfcd}.pips i.on{background:#ffb21f}
+.tickets{display:flex;gap:8px;flex-wrap:wrap;color:var(--sub)}
+.tickets span{padding:6px 12px;border-radius:999px;background:#fff1d6;color:#8a5a00;font-weight:600}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.statgrid .card{padding:14px 16px}.statgrid small{display:block;color:var(--sub);font-size:13px}.statgrid b{font-size:26px;font-variant-numeric:tabular-nums}
+.trophies,.records{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.trophies li{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;background:#f1e9dd;color:var(--sub)}
+.trophies svg{width:34px;height:34px;fill:#d8ccba;stroke:none;flex:none}
+.trophies li.got{background:#fff3cc;color:var(--ink)}.trophies li.got svg{fill:#ffb21f}
+.trophies b{display:block}.trophies em,.records em{font-style:normal;font-size:12px;color:var(--sub)}
+.records li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center;padding:10px 12px;border-radius:14px;background:#fff}
+.records .flag{grid-row:span 2;padding:3px 10px;border-radius:999px;color:#fff;font-size:12px;font-weight:600}
+.sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px}
+.set{padding:14px 16px}.set h3{margin:0 0 10px;font-size:18px}.set h3 small{font-size:13px;color:var(--sub);font-weight:500}
+.set .done{font-size:13px;padding:2px 8px;border-radius:999px;background:#dcf5e7;color:#1f7a4d}
+.set ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.set li{padding:10px 6px;border-radius:12px;text-align:center;font-size:13px;background:#f1e9dd;color:#b4a896}
+.set li.got{background:color-mix(in srgb,var(--cc) 16%,#fff);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--cc) 50%,#fff)}
+.trophy{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#fff3cc;font-weight:600}
+/* ---- play HUD extras ---- */
+.feverrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--sub)}
+.feverrow div{flex:1;height:8px;border-radius:5px;background:#efe6f4;overflow:hidden}
+.feverrow i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c76bff,#ff5fa2);transition:width .2s}
+.fever-on .fever i,body.fever .feverrow i{background:linear-gradient(90deg,#ffd34d,#ff8a3d)}
+#modline{margin-top:8px;padding:6px 10px;border-radius:10px;background:#f6efe4;font-size:12px;line-height:1.4}
+#modline[hidden]{display:none}
+.tool .badge{position:absolute;left:6px;top:5px;font-style:normal;font-size:10px;font-weight:700;line-height:1}
+.tool .badge.lv{color:#ffb21f}.tool .badge.tk{padding:2px 5px;border-radius:6px;background:#ffd34d;color:#5a3a10}
+.tool.locked,.tool.banned{filter:grayscale(1);opacity:.5}
+.tool.locked .tp,.tool.banned .tp{color:#c0392b}
+.tool.sale .tp{color:#e5484d}
+.tool[hidden]{display:none!important}
+body.fever #dock{box-shadow:0 6px 0 #e0a21f,0 0 0 4px #ffd34d,0 0 40px rgba(255,190,60,.6)}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;text-shadow:0 2px 10px rgba(69,57,74,.4);transition:opacity .5s;pointer-events:none;z-index:20}
 .touch-only{display:none}
 @media (pointer:coarse){.touch-only{display:inline}.mouse-only{display:none}}
@@ -168,16 +236,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
 <section id="market" aria-label="拆迁市场">
   <header>
     <div>
-      <h1>拆迁市场</h1>
-      <p>买下世界各地的老建筑，进场把它拆掉。拆下的每块方块都会进账，拆到 80% 开始倒计时，完成度越高奖金越多。</p>
+      <h1>拆拆拆迁公司</h1>
+      <p><span id="rankChip" class="rankchip"></span> 余额 <b id="mMoney" style="color:var(--cash)"></b></p>
     </div>
-    <div style="display:flex;gap:10px;align-items:center">
-      <span style="color:var(--sub);font-size:14px">余额 <b id="mMoney" style="color:var(--cash);font-size:18px"></b></span>
-      <button id="refresh" class="key">刷新市场</button>
-    </div>
+    <nav class="tabs"><button class="key" data-tab="market">拆迁市场</button><button class="key" data-tab="hq">公司升级</button><button class="key" data-tab="honor">荣誉室</button></nav>
   </header>
-  <div id="relief" hidden><span>手头有点紧？公司可以申请一笔拆迁补贴继续经营。</span><button id="reliefBtn" class="key">申请补贴 +$3,000</button></div>
-  <div id="list"></div>
+  <div id="p-market">
+    <div class="newsbar"><span>今日行情</span><b id="news"></b><button id="refresh" class="key">刷新市场</button></div>
+    <div id="relief" hidden><span>手头有点紧？公司可以申请一笔拆迁补贴继续经营。</span><button id="reliefBtn" class="key">申请补贴 +$3,000</button></div>
+    <div id="list"></div>
+  </div>
+  <div id="p-hq" class="page" hidden></div>
+  <div id="p-honor" class="page" hidden></div>
 </section>
 
 <div id="stat" class="card play-ui">
@@ -190,6 +260,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
     <div class="tick" data-at="100" style="left:calc(100% - 4px)"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><span>×3</span></div>
   </div>
   <div class="row"><span>本单收入</span><b id="earn">$0</b></div>
+  <div class="feverrow"><span>狂热</span><div><i id="feverBar"></i></div></div>
+  <div id="modline" hidden></div>
   <div id="cd" hidden><span>倒计时</span><b id="cdNum">15</b></div>
 </div>
 
@@ -210,7 +282,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
 <div id="mile"></div>
 <div id="toast"></div>
 <div id="hint" class="card play-ui">
-  <span class="mouse-only"><b>左键</b> 使用工具（激光按住）· <b>1–8</b> 换工具<br><b>右键拖动</b> 旋转 · <b>滚轮</b> 缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 免费连环爆炸</span>
+  <span class="mouse-only"><b>左键</b> 使用工具（激光按住）· <b>1–8</b> 换工具<br><b>右键拖动</b> 旋转 · <b>滚轮</b> 缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 免费连环爆炸<br><b style="color:#b07a00">金色方块</b> 是金库 · <b>深灰柱子</b> 是钢筋</span>
   <span class="touch-only"><b>单指</b> 使用工具 · <b>双指</b> 旋转缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 免费连环爆炸</span>
 </div>
 

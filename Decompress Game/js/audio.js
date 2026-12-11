@@ -115,6 +115,13 @@ export function createAudio() {
       tone(880, 110, dur, { type: 'triangle', gain: 0.03, attack: 1 });
     },
     fail() { if (ok()) { tone(420, 300, 0.18, { type: 'triangle', gain: 0.12 }); tone(300, 200, 0.25, { type: 'triangle', gain: 0.12, when: 0.15 }); } },
+    coin() { if (ok()) [1320, 1760, 2093].forEach((f, i) => tone(f, f, 0.18, { type: 'triangle', gain: 0.1, when: i * 0.06 })); },
+    clank() { if (ok()) { tone(1900, 1700, 0.08, { type: 'square', gain: 0.05 }); tone(620, 560, 0.15, { type: 'triangle', gain: 0.08 }); } },
+    crackle(k) {
+      if (!ok()) return;
+      for (let i = 0; i < 1 + Math.round(k * 3); i++) noise(0.03 + Math.random() * 0.04, { type: 'highpass', f0: 1500 + Math.random() * 2500, gain: 0.05 + k * 0.08, when: Math.random() * 0.15 });
+      if (Math.random() < 0.3) noise(0.4, { f0: 500, f1: 200, gain: 0.08 * k, attack: 0.1 });
+    },
     click() { if (ok()) tone(700, 900, 0.06, { type: 'triangle', gain: 0.12 }); },
     laserOn() {
       if (!ok() || laser) return;

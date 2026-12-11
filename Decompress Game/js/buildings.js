@@ -14,6 +14,9 @@ export function rng(seed) {
 }
 const glass = c => ({ c, m: 1 });
 const glow = (c, k = 2.4) => ({ c, m: 2, k });
+// special materials: steel resists light tools, wood burns
+const steel = c => ({ c, m: 0, h: 'steel' });
+const wood = c => ({ c, m: 0, h: 'wood' });
 
 class Builder {
   constructor(r) { this.r = r; this.map = new Map(); }
@@ -97,11 +100,11 @@ function pagoda(B) {
     for (let j = 0; j < h; j++) for (let a = -hs; a <= hs; a++) for (let b = -hs; b <= hs; b++) {
       const edge = Math.abs(a) === hs || Math.abs(b) === hs;
       if (!edge && j) continue;
-      let c = '#8a5a3a';
+      let c = wood('#8a5a3a');
       if (edge) {
         const along = Math.abs(a) === hs ? b : a;
         const pillar = Math.abs(along) === hs || along % 2 === 0;
-        c = pillar || j === 0 ? wall : (j === 2 && B.r() < 0.3 ? glow('#ffd58a', 1.4) : lat);
+        c = pillar || j === 0 ? wood(wall) : (j === 2 && B.r() < 0.3 ? glow('#ffd58a', 1.4) : wood(lat));
       }
       B.put(a, y + j, b, c);
     }
@@ -132,10 +135,10 @@ function castle(B) {
   const tiers = B.ri(3, 4);
   for (let t = 0; t < tiers; t++) {
     B.shell(-half, y, -half, half * 2 + 1, 4, half * 2 + 1, 4, (a, b, j, o) => {
-      if (!o.edge) return '#cfc8bc';
-      if (o.corner) return '#5a4636';
+      if (!o.edge) return wood('#cfc8bc');
+      if (o.corner) return wood('#5a4636');
       if (j === 2 && o.along % 3 === 1) return B.r() < 0.25 ? glow('#ffcf7a', 1.3) : '#3b3f4a';
-      return white;
+      return wood(white);
     });
     y += 4;
     for (let a = -half - 2; a <= half + 2; a++) for (let b = -half - 2; b <= half + 2; b++) {
@@ -191,10 +194,12 @@ function deco(B) {
   const lime = B.pick(['#eadfcc', '#e3d6c0', '#d9d3c9']), gold = '#d9a648', dark = '#5b6b7a';
   let half = B.ri(6, 7), y = 0;
   const secs = [B.ri(16, 22), B.ri(10, 14), B.ri(7, 9)];
+  for (let j = 0; j < secs[0]; j++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) B.put(a, j, b, steel('#5d6472'));
   for (const H of secs) {
     B.shell(-half, y, -half, half * 2 + 1, H, half * 2 + 1, 4, (a, b, j, o) => {
       if (!o.edge) return '#cfc6b8';
-      if (o.corner || o.along === 1 || o.along === o.len - 2) return lime;
+      if (o.corner) return steel('#5d6472');
+      if (o.along === 1 || o.along === o.len - 2) return lime;
       if (j === H - 1) return gold;
       if (j % 4 === 0) return dark;
       return o.along % 2 === 1 ? (B.r() < 0.12 ? glow('#ffd58a', 1.2) : glass('#8fc4ee')) : lime;
@@ -298,6 +303,7 @@ function clock(B) {
   const half = 4, H = B.ri(30, 36), tx = -6;
   B.shell(tx - half, 0, -half, half * 2 + 1, H, half * 2 + 1, 4, (a, b, j, o) => {
     if (!o.edge) return '#b89b66';
+    if (o.corner) return steel('#6a6258');
     if (j < H - 13 && o.along % 2 === 0 && !o.corner) return line;
     if (j < H - 13 && j % 6 === 3 && o.along === 4) return glass('#9fcdf2');
     return sand;
@@ -397,7 +403,7 @@ export function generateCluster(seed) {
       for (let q = 0; q < rot; q++) [x, z] = [-z, x];
       x += Math.round(ox); z += Math.round(oz);
       const key = x + ',' + j + ',' + z;
-      if (!map.has(key)) map.set(key, [x, j, z, spec]);
+      if (!map.has(key)) map.set(key, [x, j, z, spec, parts.length]);
     }
     parts.push({ country: g.style.country, color: g.style.color, title: g.style.title });
     vSum += g.style.v;
@@ -408,4 +414,121 @@ export function generateCluster(seed) {
   const style = { country: `建筑群 · ${parts.length} 栋`, color: '#45394a', v: vSum / parts.length };
   const name = `${PLACES[Math.floor(r() * PLACES.length)]}建筑群`;
   return { style, blocks, count: blocks.length, maxH, maxR, name, cluster: true, parts };
+}
+
+/* ---------------- wonders (one boss per company rank) ---------------- */
+
+function leaning(B) {
+  const marble = '#f4efe4', grey = '#d9d3c6', arch = '#8f8a80';
+  const r = 4, H = 48;
+  for (let j = 0; j < H; j++) {
+    const seg = Math.floor(j / 6), off = Math.floor(seg * 0.55), floor = j % 6 === 0;
+    for (let a = -r - 3; a <= r + 3; a++) for (let b = -r - 3; b <= r + 3; b++) {
+      const d = Math.hypot(a, b), ang = Math.round((Math.atan2(b, a) + Math.PI) * 8 / Math.PI);
+      if (d <= r + 0.5 && d > r - 0.9) B.put(a + off, j, b, j >= 6 && j % 6 >= 2 && j % 6 <= 4 && ang % 2 ? arch : marble);
+      else if (floor && d <= r + 0.5) B.put(a + off, j, b, grey);
+      if (j >= 6 && floor && d <= r + 2.3 && d > r + 0.4) B.put(a + off, j, b, grey);
+      if (j >= 6 && !floor && d <= r + 2.3 && d > r + 1.4 && ang % 2 === 0) B.put(a + off, j, b, marble);
+    }
+  }
+  const top = Math.floor(Math.floor(H / 6) * 0.55);
+  B.cylinder(top, H, 0, 2.5, 5, (a, b, j, ring) => ring ? (j === 2 ? glow('#ffe08a', 1.5) : marble) : grey, 4);
+  B.dome(top, H + 5, 0, 2.6, grey, 3);
+}
+function pyramid(B) {
+  const sand = ['#e6c98f', '#dcbc80', '#ecd29b'];
+  const H = 16;
+  for (let l = 0; l < H; l++) {
+    const h = 15 - l;
+    for (let a = -h; a <= h; a++) for (let b = -h; b <= h; b++) {
+      const m = Math.max(Math.abs(a), Math.abs(b));
+      if (m >= h - 2 || l === H - 1 || (l === 2 && m < h - 2)) B.put(a, l, b, B.pick(sand));
+    }
+  }
+  for (let j = 0; j < 3; j++) for (let a = -1; a <= 1; a++) B.set(a, j, -15 + 1, j === 2 ? '#8a6a3a' : '#6b4f2a');
+  B.put(0, H, 0, glow('#ffd34d', 1.8));
+}
+function bridge(B) {
+  const red = steel('#c8553d'), deck = '#8e939f', rail = '#d0d4dc', stone = '#bfb6a8', L = 27, dJ = 10, top = 34;
+  for (const sx of [-1, 1]) for (let x = L - 2; x <= L; x++) for (let z = -4; z <= 4; z++) for (let j = 0; j < dJ; j++) B.put(sx * x, j, z, stone);
+  for (const tx of [-13, 13]) {
+    for (const tz of [-4, 4]) for (let j = 0; j <= top; j++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) B.put(tx + a, j, tz + b - (tz > 0 ? 1 : 0), red);
+    for (const bj of [dJ - 1, 22, top]) for (let z = -4; z <= 4; z++) for (let a = 0; a < 2; a++) B.put(tx + a, bj, z, red);
+  }
+  for (let x = -L; x <= L; x++) for (let z = -3; z <= 3; z++) {
+    B.put(x, dJ, z, z === 0 && (x & 3) < 2 ? '#f3e7b8' : deck);
+    if (Math.abs(z) === 3) B.put(x, dJ + 1, z, rail);
+  }
+  const cableY = x => {
+    const ax = Math.abs(x);
+    if (ax <= 13) return Math.round(dJ + 3 + (top - dJ - 3) * Math.pow(ax / 13, 2));
+    return Math.round(top - (top - dJ - 2) * ((ax - 13) / (L - 13)));
+  };
+  for (const z of [-4, 4]) {
+    let prev = null;
+    for (let x = -L; x <= L; x++) {
+      const y = cableY(x);
+      const lo = prev === null ? y : Math.min(prev, y), hi = prev === null ? y : Math.max(prev, y);
+      for (let j = lo; j <= hi; j++) B.put(x, j, z, red);
+      prev = y;
+      if (x % 3 === 0) for (let j = dJ + 1; j < y; j++) B.put(x, j, z, '#9aa0ab');
+    }
+  }
+  for (const [x, z, c] of [[-20, -2, '#ff8a65'], [-4, 1, '#4fa3e0'], [8, -2, '#ffcf4a'], [19, 1, '#8fd6c6']])
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 2; b++) { B.put(x + a, dJ + 1, z + b, c); if (a === 1 || a === 2) B.put(x + a, dJ + 2, z + b, glass('#9fcdf2')); }
+}
+function skycastle(B) {
+  const rock = ['#a39a90', '#8f877e', '#b3aba1'], white = '#f1ede4', blue = '#3d6fb6';
+  for (let j = 0; j < 20; j++) {
+    const r = 9 - j * 0.24, R = Math.ceil(r);
+    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
+      const d = Math.hypot(a, b);
+      if (d <= r && (d > r - 2 || j % 5 === 0)) B.put(a, j, b, B.pick(rock));
+    }
+  }
+  for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) if (Math.hypot(a, b) <= 11) B.put(a, 20, b, Math.hypot(a, b) > 10 ? B.pick(rock) : '#8fd06a');
+  for (let j = 21; j <= 27; j++) for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) {
+    const d = Math.hypot(a, b);
+    if (d <= 10.5 && d > 9.5 && (j < 27 || Math.round(Math.atan2(b, a) * 6) % 2 === 0)) B.put(a, j, b, white);
+  }
+  for (let q = 0; q < 4; q++) {
+    const cx = Math.round(Math.cos(q * Math.PI / 2 + Math.PI / 4) * 10), cz = Math.round(Math.sin(q * Math.PI / 2 + Math.PI / 4) * 10);
+    B.cylinder(cx, 21, cz, 2, 10, (a, b, j, ring) => ring ? (j === 6 ? glass('#9fcdf2') : white) : white, 4);
+    for (let y = 0; y < 4; y++) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (Math.hypot(a, b) <= 2.4 - y * 0.7) B.put(cx + a, 31 + y, cz + b, blue);
+  }
+  B.shell(-3, 21, -3, 7, 20, 7, 4, (a, b, j, o) => !o.edge ? '#d9d4ca' : (!o.corner && j % 4 === 2 && o.along === 3 ? glass('#9fcdf2') : white));
+  B.steps(0, 41, 0, 4, 4, blue);
+  for (let j = 0; j < 3; j++) B.put(0, 46 + j, 0, '#e8b64a');
+}
+function babel(B) {
+  const bands = ['#d9b98a', '#c9a577'], arch = '#6e5a44';
+  for (let t = 0; t < 10; t++) {
+    const R = 15 - t * 1.3, y0 = t * 6, Rc = Math.ceil(R) + 1;
+    for (let j = 0; j < 6; j++) for (let a = -Rc; a <= Rc; a++) for (let b = -Rc; b <= Rc; b++) {
+      const d = Math.hypot(a, b);
+      if (d > R + 0.4) continue;
+      if (j === 0 && d > R - 3) { B.put(a, y0, b, bands[t % 2]); continue; }
+      if (d <= R - 1.5) continue;
+      const sector = Math.floor((Math.atan2(b, a) + Math.PI) / (Math.PI * 2) * (10 + t)) % 2;
+      B.put(a, y0 + j, b, j >= 2 && j <= 4 && sector ? arch : bands[(t + (j > 4 ? 1 : 0)) % 2]);
+    }
+  }
+  for (let j = -6; j < 5; j++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) B.put(a, 60 + j, b, j === 4 ? glow('#ffd34d', 2) : '#e9d3a8');
+}
+
+export const WONDERS = [
+  { id: 'lean', name: '大理石斜塔', gen: leaning, v: 3.4, price: 4500 },
+  { id: 'pyr', name: '沙漠金字塔', gen: pyramid, v: 3.0, price: 9000 },
+  { id: 'bridge', name: '跨海大桥', gen: bridge, v: 3.6, price: 15000 },
+  { id: 'sky', name: '云端城堡', gen: skycastle, v: 3.8, price: 24000 },
+  { id: 'babel', name: '巴别塔', gen: babel, v: 4.0, price: 38000 },
+];
+export function generateWonder(idx) {
+  const W = WONDERS[idx];
+  const B = new Builder(rng(1000 + idx));
+  W.gen(B);
+  const blocks = grounded([...B.map.values()]);
+  let maxH = 0, maxR = 0;
+  for (const [i, j, k] of blocks) { maxH = Math.max(maxH, j); if (j === 0) maxR = Math.max(maxR, Math.hypot(i, k)); }
+  return { style: { country: '世界奇观', color: '#c9962f', v: W.v }, blocks, count: blocks.length, maxH, maxR, name: W.name, wonder: idx };
 }
