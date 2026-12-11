@@ -367,3 +367,45 @@ export function generate(styleIndex, seed) {
   const city = style.cities[Math.floor(r() * style.cities.length)];
   return { style, blocks, count: blocks.length, maxH, maxR, name: `${city} · ${style.title}` };
 }
+
+// A complex: 3–4 smaller buildings of different styles sharing one plot.
+const PLACES = ['滨海', '老城', '中央', '河畔', '山丘', '港口', '花园', '广场'];
+export function generateCluster(seed) {
+  const r = rng(seed);
+  const n = r() < 0.5 ? 3 : 4;
+  const a0 = r() * Math.PI * 2;
+  const spots = n === 3
+    ? [0, 1, 2].map(k => [Math.cos(a0 + k * 2.094) * 16, Math.sin(a0 + k * 2.094) * 16])
+    : [[-13, -13], [13, -13], [-13, 13], [13, 13]];
+  const limit = n === 3 ? 10.5 : 11.5;
+  const map = new Map(), parts = [], used = new Set();
+  let vSum = 0;
+  for (const [ox, oz] of spots) {
+    let g = null;
+    for (let t = 0; t < 60 && !g; t++) {
+      let si = Math.floor(r() * STYLES.length);
+      if (used.has(si) && t < 40) continue;
+      const cand = generate(si, Math.floor(r() * 1e9));
+      let R = 0;
+      for (const [i, , k] of cand.blocks) R = Math.max(R, Math.hypot(i, k));
+      if (R <= limit) { g = cand; used.add(si); }
+    }
+    if (!g) continue;
+    const rot = Math.floor(r() * 4);
+    for (const [i, j, k, spec] of g.blocks) {
+      let x = i, z = k;
+      for (let q = 0; q < rot; q++) [x, z] = [-z, x];
+      x += Math.round(ox); z += Math.round(oz);
+      const key = x + ',' + j + ',' + z;
+      if (!map.has(key)) map.set(key, [x, j, z, spec]);
+    }
+    parts.push({ country: g.style.country, color: g.style.color, title: g.style.title });
+    vSum += g.style.v;
+  }
+  const blocks = [...map.values()];
+  let maxH = 0, maxR = 0;
+  for (const [i, j, k] of blocks) { maxH = Math.max(maxH, j); if (j === 0) maxR = Math.max(maxR, Math.hypot(i, k)); }
+  const style = { country: `建筑群 · ${parts.length} 栋`, color: '#45394a', v: vSum / parts.length };
+  const name = `${PLACES[Math.floor(r() * PLACES.length)]}建筑群`;
+  return { style, blocks, count: blocks.length, maxH, maxR, name, cluster: true, parts };
+}

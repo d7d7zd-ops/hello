@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createAudio } from './audio.js';
-import { generate, STYLES } from './buildings.js';
+import { generate, generateCluster, STYLES } from './buildings.js';
 
 /* =========================================================================
    Constants & voxel grid
@@ -255,7 +255,7 @@ function buildWorld(listing) {
     setStatic(b, 0); setStaticColor(b, BC[b]);
     staticAnims.set(b, { t: -(0.1 + BJ[b] * 0.018 + rand(0, 0.25)) });
   }
-  buildTerrain(listing.maxR);
+  buildTerrain(listing.maxR, listing.cluster);
 }
 function setStatic(b, s) {
   const mesh = staticMeshes[BM[b]], A = mesh.instanceMatrix.array, o = BX[b] * 16;
@@ -286,7 +286,7 @@ const cliffTiles = [];
     }
   }
 }
-function buildTerrain(maxR) {
+function buildTerrain(maxR, cluster) {
   if (terrain) { scene.remove(terrain, flowers); terrain.dispose(); flowers.dispose(); }
   const tiles = [];
   const near = (i, k, r) => {
@@ -302,8 +302,9 @@ function buildTerrain(maxR) {
     if (d > RC - 0.3) continue;
     let col;
     const pathAng = Math.abs(Math.atan2(k, i) - 2.2);
-    if (d <= plaza) col = ((i * 3 + k) & 3) ? '#ece6dc' : '#e0d9cd';
-    else if (d <= plaza + 1) col = '#d6cebf';
+    const yard = cluster ? near(i, k, 3) : 99;
+    if (cluster ? yard <= 2 || (d < 6 && d > 4.5) || Math.abs(i) <= 1 && d < RC - 3 || Math.abs(k) <= 1 && d < RC - 3 : d <= plaza) col = ((i * 3 + k) & 3) ? '#ece6dc' : '#e0d9cd';
+    else if (cluster ? yard === 3 : d <= plaza + 1) col = '#d6cebf';
     else if (pathAng < 0.12 || (d > RC - 5 && d < RC - 3.6)) col = ((i + k) & 1) ? '#e8e1d5' : '#ddd5c8';
     else { col = pick(greens); if (Math.random() < 0.07) spots.push([i, k]); }
     const c = new THREE.Color(col).offsetHSL(0, 0, rand(-0.015, 0.015));
@@ -1419,13 +1420,14 @@ function noMoney() {
   sfx.fail();
 }
 
-function makeListing(maxBid) {
+function makeListing(maxBid, cluster = false) {
   for (let tries = 0; tries < 30; tries++) {
     const si = Math.floor(Math.random() * STYLES.length), seed = (Math.random() * 1e9) | 0;
-    const g = generate(si, seed);
+    const g = cluster ? generateCluster(seed) : generate(si, seed);
     const v = Math.round(g.style.v * rand(0.85, 1.2) * 10) / 10;
     const full = g.count * v;
-    const price = roundTo(full * rand(0.48, 0.62), 50);
+    // complexes are sold as a bundle: 15% cheaper per block
+    const price = roundTo(full * rand(0.48, 0.62) * (cluster ? 0.85 : 1), 50);
     if (maxBid && price > maxBid && tries < 29) continue;
     return { ...g, si, seed, v, price, bonusBase: roundTo(full * 0.35, 10), status: 'open', thumb: null };
   }
@@ -1434,7 +1436,8 @@ function refreshMarket() {
   const L = [];
   const cheap = Math.max(800, game.money * 0.75);
   L.push(makeListing(cheap), makeListing(cheap));
-  for (let n = 0; n < 3; n++) L.push(makeListing());
+  L.push(makeListing(), makeListing());
+  L.push(makeListing(0, true), makeListing(0, true));
   L.sort((a, b) => a.price - b.price);
   game.listings = L;
   renderMarket();
@@ -1462,7 +1465,7 @@ function startContract(l) {
   const H = (l.maxH + 2) * S, R = l.maxR * S;
   controls.target.set(0, Math.min(H * 0.4, 9), 0);
   const dir = _v.set(-0.55, 0.42, 0.72).normalize();
-  let dist = Math.max(30, Math.min(95, 20 + H * 1.25 + R * 0.9));
+  let dist = Math.max(30, Math.min(95, 20 + H * 1.25 + R * 0.9)) + (l.cluster ? 14 : 0);
   const a = innerWidth / innerHeight;
   if (a < 1.1) { dist = Math.min(140, dist * Math.min(1.8, 0.95 / a)); controls.target.y += 4; }
   camera.position.copy(controls.target).addScaledVector(dir, dist);
@@ -1618,7 +1621,7 @@ function renderMarket() {
     const afford = game.money >= l.price;
     const est = l.count * l.v + l.bonusBase * 3;
     return `<article class="lot ${l.status}" data-i="${n}">
-      <div class="pic">${l.thumb ? `<img src="${l.thumb}" alt="">` : ''}<span class="flag" style="background:${l.style.color}">${l.style.country}</span></div>
+      <div class="pic">${l.thumb ? `<img src="${l.thumb}" alt="">` : ''}<span class="flags">${l.cluster ? `<span class="flag" style="background:${l.style.color}">${l.style.country}</span>` + l.parts.map(q => `<span class="flag" style="background:${q.color}">${q.country}</span>`).join('') : `<span class="flag" style="background:${l.style.color}">${l.style.country}</span>`}</span></div>
       <div class="info">
         <h3>${l.name}</h3>
         <dl><div><dt>方块</dt><dd>${l.count.toLocaleString()}</dd></div><div><dt>每块</dt><dd>$${l.v.toFixed(1)}</dd></div><div><dt>满分奖励</dt><dd>${fmt(l.bonusBase * 3)}</dd></div></dl>
