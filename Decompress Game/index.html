@@ -4,60 +4,73 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>拆拆小镇</title>
-<meta name="claude:search" content="A relaxing 3D destruction toy built with three.js: a pastel toy town of rounded blocks floats on a little sky island, and you smash it with a hammer, bombs, a UFO laser and a meteor. Buildings crumble, topple and pile up with dust, sparks and camera shake, then rebuild themselves with one click. A stress-relief smashing sandbox, like a voxel demolition game.">
+<meta name="claude:search" content="A relaxing 3D destruction toy built with three.js: a cosy voxel town of cream houses, glass towers, a red-and-white lighthouse, cars, lamps and red gas tanks on a floating block island, smashed with a hammer, bombs, a UFO laser and a meteor. Buildings shatter, topple and pile up with cartoon smoke, glitter and scorch marks, then rebuild with one click. A stress-relief voxel demolition sandbox.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: playful, soft, toy-box calm — a stress-relief sandbox
-   IDEA: a candy-coloured block town on a floating island, smashed like a toy
-   PICTURE: the full-screen 3D island itself
-   COLOUR and TYPE: sky blue to blush gradient, pastel blocks, plum ink #41365e, coral accent; Fredoka
-   LAYOUT: game fills the screen; slim status card top-left, actions top-right, tool dock bottom-centre */
-:root{--ink:#41365e;--sub:#8a80a6;--panel:rgba(255,255,255,.84);--bd:rgba(255,255,255,.95);--sh:0 12px 34px rgba(92,70,150,.2);--acc:#ff6f91}
+   IDEA: a miniature block town on a floating island, smashed like a toy
+   PICTURE: the full-screen 3D island; the UI looks like chunky toy buttons
+   COLOUR and TYPE: clear sky blue to warm cream, cream walls, coral/teal/yellow accents; ink #45394a; Fredoka
+   LAYOUT: game fills the screen; status card top-left, actions top-right, tool dock bottom-centre */
+:root{--ink:#45394a;--sub:#8f8376;--card:#fffaf2;--edge:#e6d8c4;--acc:#ff6a5c}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8cc8ff,#ffe3ec);font-family:"Fredoka","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;touch-action:none}
+html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e4,#fbf3e5);font-family:"Fredoka","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;touch-action:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
-.panel{background:var(--panel);border:1px solid var(--bd);box-shadow:var(--sh);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:20px}
-#stat{position:fixed;left:16px;top:16px;padding:14px 18px 16px;width:224px}
-#stat h1{margin:0;font-size:24px;line-height:1.05;font-weight:700;letter-spacing:.02em}
-#stat .row{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:13px;color:var(--sub)}
+.card{background:var(--card);border:2px solid #fff;border-radius:22px;box-shadow:0 6px 0 var(--edge),0 16px 32px rgba(90,64,40,.16)}
+.key{border:0;cursor:pointer;font:600 15px "Fredoka","PingFang SC",sans-serif;color:var(--ink);background:#fff;border-radius:16px;
+  box-shadow:0 5px 0 var(--kd,#e3d6c3),0 10px 18px rgba(90,64,40,.14);transition:transform .12s,box-shadow .12s}
+.key:hover{transform:translateY(-2px);box-shadow:0 7px 0 var(--kd,#e3d6c3),0 12px 20px rgba(90,64,40,.16)}
+.key:active{transform:translateY(4px);box-shadow:0 1px 0 var(--kd,#e3d6c3),0 4px 8px rgba(90,64,40,.12)}
+.key:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+#stat{position:fixed;left:16px;top:16px;padding:14px 18px 16px;width:236px}
+#stat h1{margin:0;font-size:25px;line-height:1.05;font-weight:700;letter-spacing:.02em}
+#stat .row{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;font-size:13px;color:var(--sub)}
 #stat .row b{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
-.bar{height:10px;border-radius:6px;background:#efeaf8;overflow:hidden;margin-top:6px}
-.bar i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#ffb38a,#ff6f91);transition:width .25s}
-#acts{position:fixed;right:16px;top:16px;display:flex;gap:10px}
-#acts button{height:48px;padding:0 16px;display:flex;align-items:center;gap:8px;font:600 15px "Fredoka","PingFang SC",sans-serif;color:var(--ink);cursor:pointer;border-radius:16px}
-#acts button svg{width:22px;height:22px}
-#acts button:hover{transform:translateY(-2px)}
-#acts #snd{width:48px;padding:0;justify-content:center}
+.bar{position:relative;height:16px;border-radius:9px;background:#f0e6d8;box-shadow:inset 0 2px 0 rgba(90,64,40,.12);margin:8px 0 14px}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:9px;background:linear-gradient(90deg,#ffc94a,#ff6a5c);box-shadow:inset 0 -3px 0 rgba(0,0,0,.08),inset 0 3px 0 rgba(255,255,255,.35);transition:width .3s cubic-bezier(.3,1.4,.5,1)}
+.tick{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;box-shadow:0 2px 0 #e3d6c3;display:grid;place-items:center}
+.tick svg{width:14px;height:14px;fill:#e3d6c3;transition:fill .2s}
+.tick.hit svg{fill:#ffb21f}
+.tick.hit{animation:pop .5s cubic-bezier(.3,1.8,.5,1)}
+.tick span{position:absolute;top:22px;font-size:10px;color:var(--sub)}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.6)}100%{transform:scale(1)}}
+#acts{position:fixed;right:16px;top:16px;display:flex;gap:12px}
+#acts .key{height:50px;padding:0 18px;display:flex;align-items:center;gap:8px}
+#acts svg{width:22px;height:22px}
+#rebuild{background:#2bb3a3;color:#fff;--kd:#1d8579}
+#snd{width:50px;padding:0!important;justify-content:center}
 #snd .off{display:none}#snd.muted .on{display:none}#snd.muted .off{display:block}
-#dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:10px;padding:10px;border-radius:26px}
-.tool{position:relative;width:84px;height:84px;border:0;border-radius:18px;background:transparent;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 14px "Fredoka","PingFang SC",sans-serif;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background .18s,box-shadow .18s}
-.tool svg{width:38px;height:38px}
-.tool kbd{position:absolute;top:6px;right:8px;font:600 11px "Fredoka",sans-serif;color:var(--sub);opacity:.7}
-.tool:hover{background:rgba(255,255,255,.7)}
-.tool.on{background:var(--tc);color:#fff;transform:translateY(-8px);box-shadow:0 12px 24px -6px var(--tc)}
-.tool.on kbd{color:#fff}
-.tool:focus-visible,#acts button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-#combo{position:fixed;left:0;right:0;top:15%;text-align:center;pointer-events:none;font-weight:700;color:#fff;opacity:0;transition:opacity .3s;text-shadow:0 3px 0 rgba(65,54,94,.25),0 8px 30px rgba(255,111,145,.6)}
+#dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;padding:12px 12px 14px}
+.tool{position:relative;width:86px;height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:14px;padding-top:2px}
+.tool img{width:58px;height:58px;display:block;pointer-events:none;filter:drop-shadow(0 3px 2px rgba(70,50,30,.18))}
+.tool kbd{position:absolute;top:6px;right:9px;font:600 11px "Fredoka",sans-serif;color:var(--sub)}
+.tool.on{background:var(--tc);color:#fff;--kd:var(--td);transform:translateY(-6px)}
+.tool.on:active{transform:translateY(2px)}
+.tool.on kbd{color:rgba(255,255,255,.85)}
+#combo{position:fixed;left:0;right:0;top:14%;text-align:center;pointer-events:none;font-weight:700;color:#fff;opacity:0;transition:opacity .3s;text-shadow:0 4px 0 rgba(69,57,74,.3),0 8px 30px rgba(255,106,92,.6)}
 #combo.show{opacity:1}
 #combo b{display:block;font-size:64px;line-height:1}
 #combo span{font-size:18px;letter-spacing:.1em}
-#hint{position:fixed;left:16px;bottom:22px;padding:10px 14px;font-size:13px;color:var(--sub);border-radius:14px;transition:opacity .8s;max-width:250px;line-height:1.6}
+#mile{position:fixed;left:50%;top:30%;transform:translate(-50%,0) scale(.6);padding:12px 26px;border-radius:999px;background:#ffc94a;color:#5a3a10;font-size:24px;font-weight:700;box-shadow:0 6px 0 #e09a1a,0 16px 30px rgba(224,154,26,.35);opacity:0;pointer-events:none;white-space:nowrap}
+#mile.show{animation:mile 2.2s cubic-bezier(.3,1.6,.5,1) forwards}
+@keyframes mile{0%{opacity:0;transform:translate(-50%,10px) scale(.6)}12%{opacity:1;transform:translate(-50%,0) scale(1.08)}20%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-16px) scale(1)}}
+#hint{position:fixed;left:16px;bottom:22px;padding:10px 14px;font-size:13px;color:var(--sub);transition:opacity .8s;max-width:260px;line-height:1.6;border-radius:16px}
 #hint b{color:var(--ink);font-weight:600}
-#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;text-shadow:0 2px 10px rgba(65,54,94,.4);transition:opacity .5s;pointer-events:none}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;text-shadow:0 2px 10px rgba(69,57,74,.4);transition:opacity .5s;pointer-events:none}
 .touch-only{display:none}
 @media (pointer:coarse){.touch-only{display:inline}.mouse-only{display:none}}
 @media (max-width:760px){
   #hint{display:none}
-  #stat{left:10px;top:10px;width:170px;padding:10px 12px 12px;border-radius:16px}
+  #stat{left:10px;top:10px;width:178px;padding:10px 12px 12px;border-radius:18px}
   #stat h1{font-size:19px}#stat .row{margin-top:6px}#stat .row b{font-size:18px}
-  #acts{right:10px;top:10px;gap:8px}#acts button{height:44px;padding:0 12px}#acts #snd{width:44px}
+  #acts{right:10px;top:10px;gap:8px}#acts .key{height:46px;padding:0 13px}#snd{width:46px}
   #acts .lbl{display:none}
-  #dock{bottom:10px;gap:4px;padding:6px;border-radius:22px}
-  .tool{width:68px;height:70px;font-size:13px}.tool svg{width:30px;height:30px}.tool kbd{display:none}
-  #combo b{font-size:46px}
+  #dock{bottom:10px;gap:6px;padding:8px 8px 10px;border-radius:20px}
+  .tool{width:70px;height:76px;font-size:13px}.tool img{width:46px;height:46px}.tool kbd{display:none}
+  #combo b{font-size:46px}#mile{font-size:19px}
 }
-@media (prefers-reduced-motion:reduce){.tool,.bar i{transition:none}}
+@media (prefers-reduced-motion:reduce){.key,.bar i{transition:none}.tick.hit{animation:none}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -65,39 +78,40 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8cc8f
 <canvas id="c"></canvas>
 <div id="load">小镇搭建中…</div>
 
-<div id="stat" class="panel">
+<div id="stat" class="card">
   <h1>拆拆小镇</h1>
   <div class="row"><span>拆除进度</span><b id="pct">0%</b></div>
-  <div class="bar"><i id="bar"></i></div>
+  <div class="bar"><i id="bar"></i>
+    <div class="tick" data-at="30" style="left:30%"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
+    <div class="tick" data-at="60" style="left:60%"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
+    <div class="tick" data-at="100" style="left:calc(100% - 4px)"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
+  </div>
   <div class="row"><span>粉碎方块</span><b id="cnt">0</b></div>
 </div>
 
 <div id="acts">
-  <button id="rebuild" class="panel" title="重建小镇 (R)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
+  <button id="rebuild" class="key" title="重建小镇 (R)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
     <span class="lbl">重建</span>
   </button>
-  <button id="snd" class="panel" title="声音 (M)">
+  <button id="snd" class="key" title="声音 (M)">
     <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
     <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
   </button>
 </div>
 
-<div id="dock" class="panel">
-  <button class="tool on" data-tool="hammer" style="--tc:#ff8a5b"><kbd>1</kbd>
-    <svg viewBox="0 0 40 40"><g transform="rotate(-35 20 20)"><rect x="18" y="14" width="4.5" height="22" rx="2" fill="#c98a55"/><rect x="9" y="5" width="22" height="11" rx="3.5" fill="#7d86ad"/><rect x="14" y="5" width="3" height="11" fill="#ff6f6f"/><rect x="23" y="5" width="3" height="11" fill="#ff6f6f"/></g></svg>锤子</button>
-  <button class="tool" data-tool="bomb" style="--tc:#6c7bff"><kbd>2</kbd>
-    <svg viewBox="0 0 40 40"><circle cx="18" cy="24" r="12" fill="#3d4266"/><circle cx="13.5" cy="19.5" r="3.2" fill="#fff" opacity=".55"/><rect x="21" y="9" width="7" height="6" rx="1.5" transform="rotate(35 24 12)" fill="#c6cbe6"/><path d="M27 9q3-5 7-3" stroke="#b98a5a" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="34" cy="6" r="3" fill="#ffcf4a"/></svg>炸弹</button>
-  <button class="tool" data-tool="laser" style="--tc:#e64fd0"><kbd>3</kbd>
-    <svg viewBox="0 0 40 40"><path d="M15 17 L11 37 L25 37 L21 17Z" fill="#ff7ae3" opacity=".7"/><ellipse cx="18" cy="15" rx="15" ry="5" fill="#cfd5f2"/><path d="M10 13a8 7 0 0 1 16 0z" fill="#8ff0ff"/><circle cx="9" cy="16" r="1.6" fill="#ffcf4a"/><circle cx="18" cy="18" r="1.6" fill="#ff6f91"/><circle cx="27" cy="16" r="1.6" fill="#ffcf4a"/></svg>激光</button>
-  <button class="tool" data-tool="meteor" style="--tc:#ffa51f"><kbd>4</kbd>
-    <svg viewBox="0 0 40 40"><path d="M6 6 L20 18 M4 14 L17 22 M13 4 L23 15" stroke="#ffb02e" stroke-width="3.2" stroke-linecap="round"/><circle cx="25" cy="25" r="10" fill="#8b5e4a"/><circle cx="22" cy="23" r="2.5" fill="#6d463a"/><circle cx="28.5" cy="28" r="2" fill="#6d463a"/><circle cx="27" cy="21" r="1.3" fill="#6d463a"/></svg>陨石</button>
+<div id="dock" class="card">
+  <button class="tool key on" data-tool="hammer" style="--tc:#ff8a5b;--td:#d9653a"><kbd>1</kbd><img alt="">锤子</button>
+  <button class="tool key" data-tool="bomb" style="--tc:#6c7bff;--td:#4a57d6"><kbd>2</kbd><img alt="">炸弹</button>
+  <button class="tool key" data-tool="laser" style="--tc:#e64fd0;--td:#b532a0"><kbd>3</kbd><img alt="">激光</button>
+  <button class="tool key" data-tool="meteor" style="--tc:#ffa51f;--td:#d9800a"><kbd>4</kbd><img alt="">陨石</button>
 </div>
 
 <div id="combo"><b id="comboN">0</b><span>连 碎</span></div>
-<div id="hint" class="panel">
-  <span class="mouse-only"><b>左键</b> 使用工具（激光按住拖动）<br><b>右键拖动</b> 旋转视角 · <b>滚轮</b> 缩放<br><b>1–4</b> 切换工具 · <b>R</b> 重建</span>
-  <span class="touch-only"><b>单指</b> 使用工具 · <b>双指</b> 旋转缩放</span>
+<div id="mile"></div>
+<div id="hint" class="card">
+  <span class="mouse-only"><b>左键</b> 使用工具（激光按住拖动）<br><b>右键拖动</b> 旋转 · <b>滚轮</b> 缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 会引发连环爆炸</span>
+  <span class="touch-only"><b>单指</b> 使用工具 · <b>双指</b> 旋转缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 会连环爆炸</span>
 </div>
 
 <script type="module" src="./js/main.js"></script>

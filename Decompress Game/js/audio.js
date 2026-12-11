@@ -1,7 +1,7 @@
 // Synthesised sound effects (WebAudio, no audio files).
 export function createAudio() {
   let ctx = null, master = null, noiseBuf = null, enabled = true, laser = null;
-  let lastCrumble = 0;
+  let lastCrumble = 0, lastGlass = 0;
 
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -86,6 +86,22 @@ export function createAudio() {
     whoosh(dur) {
       if (!ok()) return;
       noise(dur, { type: 'bandpass', f0: 250, f1: 2600, q: 1.4, gain: 0.45, attack: dur * 0.85 });
+    },
+    glass(n) {
+      if (!ok()) return;
+      const now = ctx.currentTime;
+      if (now - lastGlass < 0.07) return;
+      lastGlass = now;
+      const count = Math.min(6, 1 + (n >> 2));
+      for (let i = 0; i < count; i++) {
+        const f = 2400 + Math.random() * 3200;
+        tone(f, f * 0.92, 0.12 + Math.random() * 0.15, { type: 'triangle', gain: 0.06, when: Math.random() * 0.15 });
+      }
+      noise(0.12, { type: 'highpass', f0: 4000, gain: 0.12 });
+    },
+    chime() {
+      if (!ok()) return;
+      [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.35, { type: 'triangle', gain: 0.12, when: i * 0.07 }));
     },
     click() { if (ok()) tone(700, 900, 0.06, { type: 'triangle', gain: 0.12 }); },
     laserOn() {
