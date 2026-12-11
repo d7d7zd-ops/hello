@@ -103,6 +103,18 @@ export function createAudio() {
       if (!ok()) return;
       [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.35, { type: 'triangle', gain: 0.12, when: i * 0.07 }));
     },
+    launch() { if (ok()) { noise(0.35, { type: 'bandpass', f0: 600, f1: 2400, q: 1.2, gain: 0.25, attack: 0.02 }); tone(300, 900, 0.25, { type: 'sawtooth', gain: 0.03 }); } },
+    wind(dur) {
+      if (!ok()) return;
+      for (let i = 0; i < Math.ceil(dur / 1.5); i++) noise(1.8, { type: 'bandpass', f0: 300 + Math.random() * 200, f1: 700 + Math.random() * 400, q: 2.5, gain: 0.35, attack: 0.6, when: i * 1.5 });
+    },
+    rumble(dur) {
+      if (!ok()) return;
+      tone(55, 32, dur, { gain: 0.6, attack: 0.5 });
+      noise(dur, { f0: 220, f1: 60, gain: 0.5, attack: 0.8 });
+      tone(880, 110, dur, { type: 'triangle', gain: 0.03, attack: 1 });
+    },
+    fail() { if (ok()) { tone(420, 300, 0.18, { type: 'triangle', gain: 0.12 }); tone(300, 200, 0.25, { type: 'triangle', gain: 0.12, when: 0.15 }); } },
     click() { if (ok()) tone(700, 900, 0.06, { type: 'triangle', gain: 0.12 }); },
     laserOn() {
       if (!ok() || laser) return;

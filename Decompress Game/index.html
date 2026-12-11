@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>拆拆小镇</title>
-<meta name="claude:search" content="A relaxing 3D destruction toy built with three.js: a cosy voxel town of cream houses, glass towers, a red-and-white lighthouse, cars, lamps and red gas tanks on a floating block island, smashed with a hammer, bombs, a UFO laser and a meteor. Buildings shatter, topple and pile up with cartoon smoke, glitter and scorch marks, then rebuild with one click. A stress-relief voxel demolition sandbox.">
+<meta name="claude:search" content="A 3D voxel demolition tycoon built with three.js. Bid against rival firms in a demolition market for randomly generated buildings in national styles, such as Chinese pagodas, Japanese castles, Dutch canal houses, Russian onion-dome churches and Greek white houses, then smash them on a floating island with eight paid tools from a hammer to a tornado and a black hole. Every block pays out; reach 80% to start a countdown and earn a completion bonus. A stress-relief smashing game with an economy.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: playful, soft, toy-box calm — a stress-relief sandbox
-   IDEA: a miniature block town on a floating island, smashed like a toy
-   PICTURE: the full-screen 3D island; the UI looks like chunky toy buttons
-   COLOUR and TYPE: clear sky blue to warm cream, cream walls, coral/teal/yellow accents; ink #45394a; Fredoka
-   LAYOUT: game fills the screen; status card top-left, actions top-right, tool dock bottom-centre */
-:root{--ink:#45394a;--sub:#8f8376;--card:#fffaf2;--edge:#e6d8c4;--acc:#ff6a5c}
+/* VOICE: playful, soft, toy-box calm — a stress-relief demolition tycoon
+   IDEA: a toy demolition company: auction catalogue of miniature buildings, then the smashing yard
+   PICTURE: the floating voxel island; in the market, rendered 3D thumbnails of each lot
+   COLOUR and TYPE: clear sky blue to warm cream, cream cards, coral/teal/yellow accents, money green; ink #45394a; Fredoka
+   LAYOUT: market is a full-page catalogue grid; play has status card top-left, money and actions top-right, tool dock bottom */
+:root{--ink:#45394a;--sub:#8f8376;--card:#fffaf2;--edge:#e6d8c4;--acc:#ff6a5c;--cash:#2f9e6b}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e4,#fbf3e5);font-family:"Fredoka","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;touch-action:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
@@ -23,76 +23,184 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
 .key:hover{transform:translateY(-2px);box-shadow:0 7px 0 var(--kd,#e3d6c3),0 12px 20px rgba(90,64,40,.16)}
 .key:active{transform:translateY(4px);box-shadow:0 1px 0 var(--kd,#e3d6c3),0 4px 8px rgba(90,64,40,.12)}
 .key:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
-#stat{position:fixed;left:16px;top:16px;padding:14px 18px 16px;width:236px}
-#stat h1{margin:0;font-size:25px;line-height:1.05;font-weight:700;letter-spacing:.02em}
+.key:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.key.primary{background:var(--acc);color:#fff;--kd:#d14a3e}
+.play-ui{display:none!important}
+.mode-play .play-ui{display:flex!important}
+.mode-play #stat.play-ui{display:block!important}
+
+/* ---- money + actions ---- */
+#acts{position:fixed;right:16px;top:16px;display:flex;gap:12px;z-index:6;align-items:center}
+#money{position:relative;height:50px;padding:0 18px;display:flex;align-items:center;gap:8px;font-size:22px;font-weight:700;color:var(--cash);border-radius:16px;font-variant-numeric:tabular-nums}
+#money svg{width:24px;height:24px}
+#money.shake{animation:shk .4s}
+@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.fm{position:absolute;right:12px;top:100%;font-size:15px;font-weight:700;pointer-events:none;animation:fm 1s ease-out forwards;white-space:nowrap}
+.fm.neg{color:#e5484d}.fm.pos{color:var(--cash)}
+@keyframes fm{0%{opacity:0;transform:translateY(-6px)}20%{opacity:1}100%{opacity:0;transform:translateY(18px)}}
+#acts .key{height:50px;padding:0 16px;display:flex;align-items:center;gap:8px}
+#acts svg{width:22px;height:22px}
+#leave{background:#2bb3a3;color:#fff;--kd:#1d8579}
+#snd{width:50px;padding:0!important;justify-content:center}
+#snd .off{display:none}#snd.muted .on{display:none}#snd.muted .off{display:block}
+
+/* ---- play HUD ---- */
+#stat{position:fixed;left:16px;top:16px;padding:14px 18px 16px;width:256px}
+.tag{display:inline-block;padding:3px 10px;border-radius:999px;color:#fff;font-size:12px;font-weight:600}
+#stat h1{margin:6px 0 0;font-size:20px;line-height:1.15;font-weight:700}
 #stat .row{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;font-size:13px;color:var(--sub)}
 #stat .row b{font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
-.bar{position:relative;height:16px;border-radius:9px;background:#f0e6d8;box-shadow:inset 0 2px 0 rgba(90,64,40,.12);margin:8px 0 14px}
+#stat .row b#earn{color:var(--cash)}
+.bar{position:relative;height:16px;border-radius:9px;background:#f0e6d8;box-shadow:inset 0 2px 0 rgba(90,64,40,.12);margin:8px 0 24px}
 .bar i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:9px;background:linear-gradient(90deg,#ffc94a,#ff6a5c);box-shadow:inset 0 -3px 0 rgba(0,0,0,.08),inset 0 3px 0 rgba(255,255,255,.35);transition:width .3s cubic-bezier(.3,1.4,.5,1)}
 .tick{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;box-shadow:0 2px 0 #e3d6c3;display:grid;place-items:center}
 .tick svg{width:14px;height:14px;fill:#e3d6c3;transition:fill .2s}
 .tick.hit svg{fill:#ffb21f}
 .tick.hit{animation:pop .5s cubic-bezier(.3,1.8,.5,1)}
-.tick span{position:absolute;top:22px;font-size:10px;color:var(--sub)}
+.tick span{position:absolute;top:22px;font-size:11px;color:var(--sub);white-space:nowrap}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.6)}100%{transform:scale(1)}}
-#acts{position:fixed;right:16px;top:16px;display:flex;gap:12px}
-#acts .key{height:50px;padding:0 18px;display:flex;align-items:center;gap:8px}
-#acts svg{width:22px;height:22px}
-#rebuild{background:#2bb3a3;color:#fff;--kd:#1d8579}
-#snd{width:50px;padding:0!important;justify-content:center}
-#snd .off{display:none}#snd.muted .on{display:none}#snd.muted .off{display:block}
-#dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:12px;padding:12px 12px 14px}
-.tool{position:relative;width:86px;height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:14px;padding-top:2px}
-.tool img{width:58px;height:58px;display:block;pointer-events:none;filter:drop-shadow(0 3px 2px rgba(70,50,30,.18))}
-.tool kbd{position:absolute;top:6px;right:9px;font:600 11px "Fredoka",sans-serif;color:var(--sub)}
+#cd{margin-top:10px;padding:8px 12px;border-radius:14px;background:#fff1d6;color:#a36a00;display:flex;justify-content:space-between;align-items:center;font-size:14px}
+#cd b{font-size:28px;font-variant-numeric:tabular-nums}
+#cd.urgent{background:#ffe0dc;color:#d13a2f;animation:beat .5s infinite}
+@keyframes beat{50%{transform:scale(1.04)}}
+#cd[hidden]{display:none}
+#dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);gap:10px;padding:10px 10px 14px;max-width:calc(100vw - 20px);overflow-x:auto;scrollbar-width:none}
+#dock::-webkit-scrollbar{display:none}
+.tool{position:relative;flex:none;width:82px;height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;line-height:1.15}
+.tool img{width:50px;height:50px;display:block;pointer-events:none;filter:drop-shadow(0 3px 2px rgba(70,50,30,.18))}
+.tool .tp{font-size:12px;color:var(--cash);font-weight:700}
+.tool kbd{position:absolute;top:5px;right:8px;font:600 11px "Fredoka",sans-serif;color:var(--sub)}
 .tool.on{background:var(--tc);color:#fff;--kd:var(--td);transform:translateY(-6px)}
 .tool.on:active{transform:translateY(2px)}
-.tool.on kbd{color:rgba(255,255,255,.85)}
+.tool.on kbd,.tool.on .tp{color:rgba(255,255,255,.92)}
+.tool.poor{opacity:.45}
+#hint{position:fixed;left:16px;top:300px;padding:10px 14px;font-size:13px;color:var(--sub);transition:opacity .8s;max-width:250px;line-height:1.6;border-radius:16px;display:block}
+.mode-play #hint.play-ui{display:block!important}
+#hint b{color:var(--ink);font-weight:600}
 #combo{position:fixed;left:0;right:0;top:14%;text-align:center;pointer-events:none;font-weight:700;color:#fff;opacity:0;transition:opacity .3s;text-shadow:0 4px 0 rgba(69,57,74,.3),0 8px 30px rgba(255,106,92,.6)}
 #combo.show{opacity:1}
-#combo b{display:block;font-size:64px;line-height:1}
+#combo b{display:block;font-size:60px;line-height:1}
 #combo span{font-size:18px;letter-spacing:.1em}
-#mile{position:fixed;left:50%;top:30%;transform:translate(-50%,0) scale(.6);padding:12px 26px;border-radius:999px;background:#ffc94a;color:#5a3a10;font-size:24px;font-weight:700;box-shadow:0 6px 0 #e09a1a,0 16px 30px rgba(224,154,26,.35);opacity:0;pointer-events:none;white-space:nowrap}
+#combo em{display:block;font-style:normal;font-size:26px;color:#c8ffdf;text-shadow:0 3px 0 rgba(31,110,70,.45)}
+#mile{position:fixed;left:50%;top:30%;transform:translate(-50%,0) scale(.6);padding:12px 26px;border-radius:999px;background:#ffc94a;color:#5a3a10;font-size:24px;font-weight:700;box-shadow:0 6px 0 #e09a1a,0 16px 30px rgba(224,154,26,.35);opacity:0;pointer-events:none;white-space:nowrap;z-index:7}
 #mile.show{animation:mile 2.2s cubic-bezier(.3,1.6,.5,1) forwards}
 @keyframes mile{0%{opacity:0;transform:translate(-50%,10px) scale(.6)}12%{opacity:1;transform:translate(-50%,0) scale(1.08)}20%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-16px) scale(1)}}
-#hint{position:fixed;left:16px;bottom:22px;padding:10px 14px;font-size:13px;color:var(--sub);transition:opacity .8s;max-width:260px;line-height:1.6;border-radius:16px}
-#hint b{color:var(--ink);font-weight:600}
-#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;text-shadow:0 2px 10px rgba(69,57,74,.4);transition:opacity .5s;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);padding:10px 20px;border-radius:999px;background:#45394a;color:#fff;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+
+/* ---- market ---- */
+#market{position:fixed;inset:0;overflow-y:auto;padding:84px max(4vw,16px) 40px;background:linear-gradient(rgba(251,246,238,.78),rgba(251,246,238,.92));backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:none;z-index:5;touch-action:pan-y}
+.mode-market #market{display:block}
+#market header{max-width:1240px;margin:0 auto 22px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+#market h1{margin:0;font-size:44px;line-height:1.05;font-weight:700}
+#market header p{margin:8px 0 0;color:var(--sub);font-size:16px;max-width:60ch;line-height:1.5}
+#market header .key{height:48px;padding:0 18px}
+#market header .key b{color:var(--cash)}
+#relief{max-width:1240px;margin:0 auto 18px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fff1d6;border-radius:18px;color:#8a5a00}
+#relief[hidden]{display:none}
+#relief .key{height:44px;padding:0 16px;background:#ffc94a;--kd:#e09a1a}
+#list{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:22px}
+.lot{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.lot .pic{position:relative;aspect-ratio:4/3;background:linear-gradient(#a7d0ee,#e9f2f4)}
+.lot .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.lot .flag{position:absolute;left:12px;top:12px;padding:4px 12px;border-radius:999px;color:#fff;font-size:13px;font-weight:600;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.lot .info{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.lot h3{margin:0;font-size:19px;line-height:1.2}
+.lot dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.lot dl div{background:#f6efe4;border-radius:10px;padding:6px 8px}
+.lot dt{font-size:11px;color:var(--sub)}
+.lot dd{margin:0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lot .est{margin:0;font-size:13px;color:var(--sub)}
+.lot .est b{color:var(--cash)}
+.bidrow{display:grid;grid-template-columns:44px 1fr 44px;gap:8px;align-items:center;margin-top:2px}
+.key.sm{height:44px;font-size:22px;padding:0}
+.bid{text-align:center;line-height:1.15}
+.bid small{display:block;font-size:11px;color:var(--sub)}
+.bid b{font-size:22px;font-variant-numeric:tabular-nums}
+.chance{font-size:13px;text-align:center;border-radius:10px;padding:4px}
+.chance.hi{background:#dcf5e7;color:#1f7a4d}.chance.mid{background:#fff1d6;color:#9a6400}.chance.lo{background:#ffe3df;color:#c0392b}
+.key.go{height:48px;background:var(--acc);color:#fff;--kd:#d14a3e;margin-top:4px;font-size:16px}
+.closed{margin-top:auto;padding:12px;border-radius:12px;background:#f0e9df;color:var(--sub);text-align:center;font-size:14px}
+.lot.lost .pic,.lot.won .pic{filter:grayscale(.7) opacity(.7)}
+
+/* ---- modal ---- */
+#modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(69,57,74,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#modal.show{opacity:1;pointer-events:auto}
+#modal .box{width:min(440px,100%);padding:24px 24px 22px;transform:scale(.9);transition:transform .25s cubic-bezier(.3,1.6,.5,1);max-height:calc(100vh - 32px);overflow:auto}
+#modal.show .box{transform:scale(1)}
+#modal h2{margin:0 0 6px;font-size:32px;line-height:1.1}
+#mBody p{margin:6px 0;line-height:1.55;font-size:16px}
+#mBody p.big{font-size:18px;font-weight:600;color:var(--sub)}
+#mBody .note{font-size:13px;color:var(--sub)}
+.pct-big{font-size:64px;font-weight:700;line-height:1;margin:6px 0 10px;color:var(--acc)}
+.pct-big small{font-size:28px}
+.sheet{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
+.sheet td{padding:7px 0;border-bottom:1px dashed #e6d8c4}
+.sheet td:last-child{text-align:right;font-weight:600;white-space:nowrap}
+.sheet .tot td{border-bottom:0;font-size:20px;padding-top:10px}
+.pos{color:var(--cash)}.neg{color:#d13a2f}
+.mult{display:inline-block;padding:1px 8px;border-radius:999px;background:#ffc94a;color:#5a3a10;font-size:12px;font-weight:700}
+#mBtns{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+#mBtns .key{flex:1;height:50px;font-size:16px}
+
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;color:#fff;text-shadow:0 2px 10px rgba(69,57,74,.4);transition:opacity .5s;pointer-events:none;z-index:20}
 .touch-only{display:none}
 @media (pointer:coarse){.touch-only{display:inline}.mouse-only{display:none}}
+@media (max-height:640px){.mode-play #hint.play-ui{display:none!important}}
 @media (max-width:760px){
-  #hint{display:none}
-  #stat{left:10px;top:10px;width:178px;padding:10px 12px 12px;border-radius:18px}
-  #stat h1{font-size:19px}#stat .row{margin-top:6px}#stat .row b{font-size:18px}
-  #acts{right:10px;top:10px;gap:8px}#acts .key{height:46px;padding:0 13px}#snd{width:46px}
+  .mode-play #hint.play-ui{display:none!important}
+  #stat{left:10px;top:10px;width:180px;padding:10px 12px 12px;border-radius:18px}
+  #stat h1{font-size:15px}#stat .row{margin-top:4px}#stat .row b{font-size:17px}
+  .bar{margin-bottom:20px}.tick span{font-size:10px}
+  #acts{right:10px;top:10px;gap:6px}#acts .key{height:44px;padding:0 11px}#snd{width:44px}
+  #money{height:44px;padding:0 12px;font-size:17px}#money svg{display:none}
   #acts .lbl{display:none}
-  #dock{bottom:10px;gap:6px;padding:8px 8px 10px;border-radius:20px}
-  .tool{width:70px;height:76px;font-size:13px}.tool img{width:46px;height:46px}.tool kbd{display:none}
-  #combo b{font-size:46px}#mile{font-size:19px}
+  #dock{bottom:8px;gap:6px;padding:7px 7px 10px;border-radius:20px;left:10px;right:10px;transform:none;max-width:none}
+  .tool{width:64px;height:84px;font-size:12px}.tool img{width:38px;height:38px}.tool kbd{display:none}.tool .tp{font-size:11px}
+  #combo b{font-size:44px}#mile{font-size:18px}
+  #market{padding-top:70px}#market h1{font-size:32px}
 }
-@media (prefers-reduced-motion:reduce){.key,.bar i{transition:none}.tick.hit{animation:none}}
+@media (prefers-reduced-motion:reduce){.key,.bar i{transition:none}.tick.hit,#cd.urgent{animation:none}}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="load">小镇搭建中…</div>
+<div id="load">拆迁公司开张中…</div>
 
-<div id="stat" class="card">
-  <h1>拆拆小镇</h1>
+<section id="market" aria-label="拆迁市场">
+  <header>
+    <div>
+      <h1>拆迁市场</h1>
+      <p>竞标世界各地的老建筑，中标后进场拆除。拆下的每块方块都会进账，拆到 80% 开始倒计时，完成度越高奖金越多。</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span style="color:var(--sub);font-size:14px">余额 <b id="mMoney" style="color:var(--cash);font-size:18px"></b></span>
+      <button id="refresh" class="key">刷新市场</button>
+    </div>
+  </header>
+  <div id="relief" hidden><span>手头有点紧？公司可以申请一笔拆迁补贴继续经营。</span><button id="reliefBtn" class="key">申请补贴 +$3,000</button></div>
+  <div id="list"></div>
+</section>
+
+<div id="stat" class="card play-ui">
+  <span class="tag" id="ctag">中国</span>
+  <h1 id="cname">…</h1>
   <div class="row"><span>拆除进度</span><b id="pct">0%</b></div>
   <div class="bar"><i id="bar"></i>
-    <div class="tick" data-at="30" style="left:30%"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
-    <div class="tick" data-at="60" style="left:60%"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
-    <div class="tick" data-at="100" style="left:calc(100% - 4px)"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg></div>
+    <div class="tick" data-at="80" style="left:80%"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><span>×1</span></div>
+    <div class="tick" data-at="90" style="left:90%"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><span>×1.8</span></div>
+    <div class="tick" data-at="100" style="left:calc(100% - 4px)"><svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/></svg><span>×3</span></div>
   </div>
-  <div class="row"><span>粉碎方块</span><b id="cnt">0</b></div>
+  <div class="row"><span>本单收入</span><b id="earn">$0</b></div>
+  <div id="cd" hidden><span>倒计时</span><b id="cdNum">25</b></div>
 </div>
 
 <div id="acts">
-  <button id="rebuild" class="key" title="重建小镇 (R)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>
-    <span class="lbl">重建</span>
+  <div id="money" class="card"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc94a"/><circle cx="12" cy="12" r="7.5" fill="#ffdb7a"/><path d="M12 6.5v11M14.6 9.2c-.5-.8-1.5-1.2-2.6-1.2-1.6 0-2.6.8-2.6 1.9 0 2.6 5.4 1.4 5.4 4.2 0 1.1-1.1 1.9-2.8 1.9-1.2 0-2.3-.5-2.8-1.3" stroke="#b07a00" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span id="moneyVal">$0</span></div>
+  <button id="leave" class="key play-ui" title="收工结算">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
+    <span class="lbl">收工</span>
   </button>
   <button id="snd" class="key" title="声音 (M)">
     <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
@@ -100,19 +208,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(#8fc2e
   </button>
 </div>
 
-<div id="dock" class="card">
-  <button class="tool key on" data-tool="hammer" style="--tc:#ff8a5b;--td:#d9653a"><kbd>1</kbd><img alt="">锤子</button>
-  <button class="tool key" data-tool="bomb" style="--tc:#6c7bff;--td:#4a57d6"><kbd>2</kbd><img alt="">炸弹</button>
-  <button class="tool key" data-tool="laser" style="--tc:#e64fd0;--td:#b532a0"><kbd>3</kbd><img alt="">激光</button>
-  <button class="tool key" data-tool="meteor" style="--tc:#ffa51f;--td:#d9800a"><kbd>4</kbd><img alt="">陨石</button>
+<div id="dock" class="card play-ui"></div>
+<div id="combo"><b id="comboN">0</b><span>连 碎</span><em id="comboM"></em></div>
+<div id="mile"></div>
+<div id="toast"></div>
+<div id="hint" class="card play-ui">
+  <span class="mouse-only"><b>左键</b> 使用工具（激光按住）· <b>1–8</b> 换工具<br><b>右键拖动</b> 旋转 · <b>滚轮</b> 缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 免费连环爆炸</span>
+  <span class="touch-only"><b>单指</b> 使用工具 · <b>双指</b> 旋转缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 免费连环爆炸</span>
 </div>
 
-<div id="combo"><b id="comboN">0</b><span>连 碎</span></div>
-<div id="mile"></div>
-<div id="hint" class="card">
-  <span class="mouse-only"><b>左键</b> 使用工具（激光按住拖动）<br><b>右键拖动</b> 旋转 · <b>滚轮</b> 缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 会引发连环爆炸</span>
-  <span class="touch-only"><b>单指</b> 使用工具 · <b>双指</b> 旋转缩放<br>打爆 <b style="color:#e8443a">红色煤气罐</b> 会连环爆炸</span>
-</div>
+<div id="modal" role="dialog" aria-modal="true"><div class="card box"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mBtns"></div></div></div>
 
 <script type="module" src="./js/main.js"></script>
 </body>
