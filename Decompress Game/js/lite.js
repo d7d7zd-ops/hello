@@ -134,7 +134,10 @@ const clouds = [];
 }
 
 /* ---------------- buildings (chunky, built for big blocks) ---------------- */
-const GLASS = { c: '#9fcdf2', glass: true };
+const GLASS = { c: '#9fcdf2', glass: true, hp: 1 };
+// hit points: glass 1 · walls 2 · load-bearing columns 4 · steel core 10
+const PILLAR = c => ({ c, hp: 4, pillar: true });
+const CORE = { c: '#7d8799', hp: 10, pillar: true, steel: true };
 function genBuilding(kind) {
   const out = new Map();
   const put = (i, j, k, spec) => { const key = i + ',' + j + ',' + k; if (!out.has(key)) out.set(key, [i, j, k, spec]); };
@@ -169,13 +172,13 @@ function genBuilding(kind) {
   let slab = 3;
   if (kind === 'tower') {
     const wall = pick(['#e9dfcf', '#f1e4d4', '#dfe6ea']), trim = pick(['#ff6a5c', '#2bb3a3', '#e3b04b']);
-    lobby(-4, -4, 9, 9, (a, b) => corner2(9, 9)(a, b) || ((a === 4) && (b <= 1 || b >= 7)) || ((b === 4) && (a <= 1 || a >= 7)), '#b9ad9c');
+    lobby(-4, -4, 9, 9, (a, b) => corner2(9, 9)(a, b) || ((a === 4) && (b <= 1 || b >= 7)) || ((b === 4) && (a <= 1 || a >= 7)), PILLAR('#9c948a'));
     shell(-4, 4, -4, 9, 21, 9, wall, { pillar: '#cfc4b4', trim, fe: 4 });
     roof(0, 25, 0, 3, 3, trim);
     for (let j = 29; j < 34; j++) put(0, j, 0, '#fffaf3');
   } else if (kind === 'pagoda') {
     const wall = '#c2412f', roofC = pick(['#2f6f6a', '#3c5a78', '#4c8f5e']);
-    lobby(-5, -5, 11, 11, (a, b) => corner2(11, 11)(a, b) || (a === 5 && (b <= 1 || b >= 9)) || (b === 5 && (a <= 1 || a >= 9)), '#a8382a');
+    lobby(-5, -5, 11, 11, (a, b) => corner2(11, 11)(a, b) || (a === 5 && (b <= 1 || b >= 9)) || (b === 5 && (a <= 1 || a >= 9)), PILLAR('#8f2f24'));
     for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) put(a, 4, b, roofC);
     let hs = 4, y = 5;
     for (let t = 0; t < 4; t++) {
@@ -188,7 +191,7 @@ function genBuilding(kind) {
     for (let j = 0; j < 4; j++) put(0, y + j, 0, '#e8b64a');
   } else if (kind === 'apartment') {
     const wall = pick(['#f3ebdf', '#dcae96', '#e3ddd5']);
-    lobby(-7, -3, 15, 7, (a, b) => (a % 4 <= 1 || a === 14) && (b <= 1 || b >= 5), '#c99580');
+    lobby(-7, -3, 15, 7, (a, b) => (a % 4 <= 1 || a === 14) && (b <= 1 || b >= 5), PILLAR('#a97a66'));
     shell(-7, 4, -3, 15, 12, 7, wall, { pillar: '#c99580', trim: '#fffaf3', fe: 3 });
     shell(-3, 16, -2, 7, 6, 5, wall, { trim: '#ff6a5c', fe: 3 });
     for (let a = -6; a <= 6; a += 3) for (let j = 5; j < 16; j += 3) put(a, j, -4, '#fffaf3');
@@ -196,13 +199,15 @@ function genBuilding(kind) {
     // lighthouse on six stone legs
     for (let j = 0; j < 3; j++) for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
       const d = Math.hypot(a, b), ang = Math.atan2(b, a);
-      if (d <= 3.9 && d > 2.2 && Math.abs(((ang + Math.PI) % (Math.PI / 3)) - Math.PI / 6) < 0.32) put(a, j, b, '#b9ad9c');
+      if (d <= 1.45) put(a, j, b, CORE);   // steel core through the middle
+      else if (d <= 3.9 && d > 2.2 && Math.abs(((ang + Math.PI) % (Math.PI / 3)) - Math.PI / 6) < 0.32) put(a, j, b, PILLAR('#9c948a'));
       else if (d <= 3.9 && d > 2.9) put(a, j, b, GLASS);
     }
     for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) if (Math.hypot(a, b) <= 4.2) put(a, 3, b, '#cfc4b4');
     for (let j = 4; j < 24; j++) for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
       const d = Math.hypot(a, b);
-      if (d <= 3.9 && (d > 2.6 || j % 5 === 0)) put(a, j, b, d > 2.6 ? (Math.floor(j / 3) % 2 ? '#f2545b' : '#fffaf3') : '#d8d0c4');
+      if (d <= 1.45 && j < 12) put(a, j, b, CORE);
+      else if (d <= 3.9 && (d > 2.6 || j % 5 === 0)) put(a, j, b, d > 2.6 ? (Math.floor(j / 3) % 2 ? '#f2545b' : '#fffaf3') : '#d8d0c4');
     }
     for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
       const d = Math.hypot(a, b);
@@ -212,12 +217,13 @@ function genBuilding(kind) {
     }
     put(0, 29, 0, '#f2545b');
   }
-  return { list: [...out.values()], slab };
+  const PAR = { tower: [4, 7], pagoda: [4, 7], apartment: [6, 10], lighthouse: [5, 8] }[kind];
+  return { list: [...out.values()], slab, par: PAR };
 }
 const KINDS = [['tower', '高塔'], ['pagoda', '宝塔'], ['apartment', '公寓楼'], ['lighthouse', '灯塔']];
 
 /* ---------------- static blocks ---------------- */
-let BI = [], BJ = [], BK = [], BC = [], BG = [], DMG = [], NB = 0, alive = new Uint8Array(0), BX = new Int32Array(0);
+let BI = [], BJ = [], BK = [], BC = [], BG = [], DMG = [], HP = [], HP0 = [], PAR = [4, 7], NB = 0, alive = new Uint8Array(0), BX = new Int32Array(0);
 let total = 0, left = 0, SLAB = 3, CONTACT0 = 1;
 let meshes = [null, null];
 const building = new THREE.Group();      // wobbles when hit
@@ -230,7 +236,7 @@ function setBlock(b, s) {
   m.instanceMatrix.needsUpdate = true;
 }
 function tintBlock(b) {
-  const c = BC[b].clone().lerp(CRACK, Math.min(0.6, DMG[b] * 0.22));
+  const c = BC[b].clone().lerp(CRACK, 0.65 * (1 - HP[b] / HP0[b]));
   meshes[BG[b]].setColorAt(BX[b], c);
   meshes[BG[b]].instanceColor.needsUpdate = true;
 }
@@ -238,12 +244,12 @@ function loadBuilding(kind) {
   grid.fill(0);
   for (const m of meshes) if (m) { building.remove(m); m.dispose(); }
   const gen = genBuilding(kind), list = gen.list;
-  SLAB = gen.slab;
-  BI = []; BJ = []; BK = []; BC = []; BG = []; DMG = [];
+  SLAB = gen.slab; PAR = gen.par;
+  BI = []; BJ = []; BK = []; BC = []; BG = []; DMG = []; HP = []; HP0 = [];
   for (const [i, j, k, spec] of list) {
-    const glass = typeof spec === 'object';
-    BI.push(i); BJ.push(j); BK.push(k); BG.push(glass ? 1 : 0); DMG.push(0);
-    BC.push(new THREE.Color(glass ? spec.c : spec).offsetHSL(0, 0, rand(-0.03, 0.03)));
+    const obj = typeof spec === 'object', glass = obj && spec.glass, hp = obj ? spec.hp : 2;
+    BI.push(i); BJ.push(j); BK.push(k); BG.push(glass ? 1 : 0); DMG.push(0); HP.push(hp); HP0.push(hp);
+    BC.push(new THREE.Color(obj ? spec.c : spec).offsetHSL(0, 0, rand(-0.03, 0.03)));
     grid[gidx(i, j, k)] = BI.length;
   }
   NB = BI.length; total = left = NB;
@@ -372,7 +378,7 @@ function makeChunk(blocks, impact) {
   let minY = 1e9, maxY = -1e9;
   for (const b of blocks) { com.x += BI[b] * S; com.y += BJ[b] * S + S / 2; com.z += BK[b] * S; minY = Math.min(minY, BJ[b] * S); maxY = Math.max(maxY, BJ[b] * S + S); }
   com.divideScalar(blocks.length);
-  const members = blocks.map(b => ({ off: new THREE.Vector3(BI[b] * S - com.x, BJ[b] * S + S / 2 - com.y, BK[b] * S - com.z), c: BC[b].clone().lerp(CRACK, Math.min(0.6, DMG[b] * 0.22)) }));
+  const members = blocks.map(b => ({ off: new THREE.Vector3(BI[b] * S - com.x, BJ[b] * S + S / 2 - com.y, BK[b] * S - com.z), c: BC[b].clone().lerp(CRACK, 0.65 * (1 - HP[b] / HP0[b])) }));
   // topple away from where it was hit, hinging on the bottom edge on that side
   const dir = _t.set(com.x - impact.x, 0, com.z - impact.z);
   if (dir.lengthSq() < 0.01) dir.set(rand(-1, 1), 0, rand(-1, 1));
@@ -463,14 +469,15 @@ function destroy(b, v) {
   alive[b] = 0; left--;
   grid[gidx(BI[b], BJ[b], BK[b])] = 0;
   setBlock(b, 0);
-  const c = BC[b].clone().lerp(CRACK, Math.min(0.6, DMG[b] * 0.22));
+  const c = BC[b].clone().lerp(CRACK, 0.65 * (1 - HP[b] / HP0[b]));
   const p = new THREE.Vector3(BI[b] * S, BJ[b] * S + S / 2, BK[b] * S);
   if (BG[b] === 1) { for (let k = 0; k < 3; k++) spawnDebris(p, v.clone().add(_t.set(rand(-2, 2), rand(0, 3), rand(-2, 2))), c, rand(0.25, 0.4)); }
   else spawnDebris(p, v, c);
   addChain(1, p);
 }
-// break blocks in a sphere; survivors at the edge crack, and a block cracked three times breaks
-function blast(c, radius, power, crackR = radius + 1.6) {
+// deal damage in a sphere: dmgIn at the centre fading to dmgOut at the edge, crackDmg just outside it
+let tough = 0;
+function blast(c, radius, power, dmgIn, dmgOut, crackDmg = 1, crackR = radius + 1.6) {
   const R = Math.ceil(crackR) + 1, ci = cellI(c.x), cj = cellJ(c.y), ck = cellI(c.z);
   let count = 0;
   for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) for (let dk = -R; dk <= R; dk++) {
@@ -480,15 +487,19 @@ function blast(c, radius, power, crackR = radius + 1.6) {
     if (!id) continue;
     const b = id - 1;
     const p = _t.set(i * S - c.x, j * S + S / 2 - c.y, k * S - c.z), d = p.length();
-    const lim = BG[b] === 1 ? radius * 1.5 : radius * rand(0.85, 1.1);
-    if (d <= lim) {
-      const f = 1 - d / (radius * 1.2), dirv = d > 0.01 ? p.divideScalar(d) : _t.set(0, 1, 0);
+    const lim = BG[b] === 1 ? radius * 1.5 : radius;
+    let dmg = 0;
+    if (d <= lim) dmg = dmgOut + (dmgIn - dmgOut) * (1 - d / lim);
+    else if (d <= crackR) dmg = crackDmg;
+    if (!dmg) continue;
+    HP[b] -= dmg;
+    if (HP[b] <= 0) {
+      const f = Math.max(0, 1 - d / (radius * 1.2)), dirv = d > 0.01 ? p.divideScalar(d) : _t.set(0, 1, 0);
       destroy(b, dirv.multiplyScalar(power * (0.4 + 0.6 * f) * rand(0.7, 1.2)).add(_t2.set(0, power * 0.3 * f, 0)));
       count++;
-    } else if (d <= crackR) {
-      DMG[b]++;
-      if (DMG[b] >= 3) { destroy(b, _t2.set(rand(-1, 1), rand(0, 2), rand(-1, 1))); count++; }
-      else tintBlock(b);
+    } else {
+      tintBlock(b);
+      if (HP0[b] >= 4) tough++;
     }
   }
   for (const d of deb) {
@@ -553,10 +564,10 @@ function stabilityCheck() {
   cx /= all; cz /= all;
   const outside = cx < minX - 0.5 || cx > maxX + 0.5 || cz < minZ - 0.5 || cz > maxZ + 0.5;
   // a third of the legs gone is enough to bring it down
-  const weak = contacts < CONTACT0 * 0.7;
+  const weak = contacts < CONTACT0 * 0.55;
   if (!outside && !weak) {
     // warn when it is getting close: the building creaks
-    if (contacts < CONTACT0 * 0.85) { wobble(0.02); sfx.crumble(20); banner('楼在晃了……'); }
+    if (contacts < CONTACT0 * 0.72) { wobble(0.02); sfx.crumble(20); banner('楼在晃了……'); }
     return;
   }
   // it falls away from the legs that are left
@@ -598,8 +609,8 @@ function endChain() {
 /* ---------------- tools: free, with charges ---------------- */
 const TOOLS = {
   hammer: { name: '锤子', key: 1, max: 1, recharge: 0.14, color: '#ff8a5b' },
-  bomb: { name: '炸弹', key: 2, max: 3, recharge: 2.4, color: '#6c7bff' },
-  meteor: { name: '陨石', key: 3, max: 1, recharge: 12, color: '#ffa51f' },
+  bomb: { name: '炸弹', key: 2, max: 3, recharge: 4, color: '#6c7bff' },
+  meteor: { name: '陨石', key: 3, max: 1, recharge: 15, color: '#ffa51f' },
 };
 const charge = { hammer: 1, bomb: 3, meteor: 1 }, rech = { hammer: 0, bomb: 0, meteor: 0 };
 let tool = 'hammer';
@@ -633,7 +644,9 @@ function updateHammers(dt) {
     if (!h.done && t >= 0.2) {
       h.done = true;
       const p = h.hit.point;
-      const cnt = blast(p.clone().addScaledVector(h.hit.normal, -0.4), 1.25, 7, 2.6);
+      tough = 0;
+      const cnt = blast(p.clone().addScaledVector(h.hit.normal, -0.4), 1.3, 7, 1, 1, 0);
+      if (tough && !cnt) { sfx.clank(); banner('承重柱太硬了，用炸弹！'); }
       dust(p, 3 + Math.min(5, cnt), 2.5, 0.8);
       shake(0.25); hitStop(cnt ? 0.05 : 0.03); sfx.thud(); if (cnt) sfx.crumble(cnt * 2);
     }
@@ -661,7 +674,7 @@ function updateBombs(dt) {
     if (b.t >= 0.85) {
       scene.remove(b.g); bombs.splice(n, 1);
       const c = b.g.position.clone();
-      blast(c, 2.8, 12);
+      blast(c, 2.8, 12, 10, 3, 1);
       boom(c, 2.8);
       sfx.boom(1); shake(0.55); hitStop(0.08);
     }
@@ -687,7 +700,7 @@ function updateMeteors(dt, time) {
     if (Math.random() < 0.8) puffs.emit(m.rock.position, _t2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)), pick(WARM), rand(0.8, 1.4), 0.7, 0.3);
     if (k >= 1) {
       scene.remove(m.rock, m.warn); meteors.splice(n, 1);
-      blast(m.end, 4.5, 16);
+      blast(m.end, 4.5, 16, 14, 5, 2);
       boom(m.end, 4.5);
       sfx.boom(2); shake(1.1); hitStop(0.12); slowMo(0.35);
     }
@@ -797,6 +810,7 @@ function nextBuilding() {
   loadBuilding(kind);
   hits = 0; best = 0;
   $('bname').textContent = `第 ${round} 栋 · ${name}`;
+  $('par').textContent = `${PAR[0]} 次内 ★★★ · ${PAR[1]} 次内 ★★`;
   round++;
   // rise-in animation
   building.position.y = -30; riseT = 0;
@@ -806,10 +820,10 @@ $('next').addEventListener('click', () => { sfx.init(); sfx.click(); nextBuildin
 function finish() {
   done = true;
   const pct = Math.round((1 - left / total) * 100);
-  const stars = hits <= 6 ? 3 : hits <= 14 ? 2 : 1;
+  const stars = hits <= PAR[0] ? 3 : hits <= PAR[1] ? 2 : 1;
   $('dStars').innerHTML = [0, 1, 2].map(i => `<i class="${i < stars ? 'on' : ''}"></i>`).join('');
   $('dInfo').innerHTML = `拆除 <b>${pct}%</b> · 出手 <b>${hits}</b> 次 · 最大连锁 <b>${best}</b> 块`;
-  $('dTip').textContent = stars === 3 ? '找准承重点，一下塌一片！' : stars === 2 ? '出手少一点能拿 3 星：先敲断底层再一炸' : '试试先敲裂底层的柱子，再用炸弹引爆';
+  $('dTip').textContent = stars === 3 ? '完美！找准承重柱，一下推倒整栋楼。' : `${PAR[0]} 次内拆完能拿 3 星：先看清哪一侧柱子最少，集中炸那一侧`;
   $('done').classList.add('show');
   sfx.chime();
 }
@@ -864,6 +878,7 @@ function frame() {
   $('pct').textContent = total ? Math.round((1 - left / total) * 100) + '%' : '0%';
   $('bar').style.width = total ? (1 - left / total) * 100 + '%' : '0';
   $('coins').textContent = coins.toLocaleString();
+  $('hits').textContent = hits;
   const ce = $('chain');
   if (chain >= 10) { ce.textContent = `连锁 ${chain}`; ce.classList.add('show'); } else ce.classList.remove('show');
   if (bannerT > 0) { bannerT -= real; if (bannerT <= 0) $('banner').classList.remove('show'); }
