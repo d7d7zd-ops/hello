@@ -476,7 +476,7 @@ function destroy(b, v) {
   addChain(1, p);
 }
 // deal damage in a sphere: dmgIn at the centre fading to dmgOut at the edge, crackDmg just outside it
-let tough = 0;
+let tough = 0, toughTold = false;
 function blast(c, radius, power, dmgIn, dmgOut, crackDmg = 1, crackR = radius + 1.6) {
   const R = Math.ceil(crackR) + 1, ci = cellI(c.x), cj = cellJ(c.y), ck = cellI(c.z);
   let count = 0;
@@ -499,7 +499,7 @@ function blast(c, radius, power, dmgIn, dmgOut, crackDmg = 1, crackR = radius + 
       count++;
     } else {
       tintBlock(b);
-      if (HP0[b] >= 4) tough++;
+      if (HP0[b] >= 3) tough++;
     }
   }
   for (const d of deb) {
@@ -562,7 +562,8 @@ function stabilityCheck() {
   }
   if (!all || upper.length < 30) return;
   cx /= all; cz /= all;
-  const outside = cx < minX - 0.5 || cx > maxX + 0.5 || cz < minZ - 0.5 || cz > maxZ + 0.5;
+  // the centre of mass must sit comfortably inside what is left standing, not on its edge
+  const outside = cx < minX + 0.75 || cx > maxX - 0.75 || cz < minZ + 0.75 || cz > maxZ - 0.75;
   // a third of the legs gone is enough to bring it down
   const weak = contacts < CONTACT0 * 0.55;
   if (!outside && !weak) {
@@ -608,7 +609,7 @@ function endChain() {
 
 /* ---------------- tools: free, with charges ---------------- */
 const TOOLS = {
-  hammer: { name: '锤子', key: 1, max: 1, recharge: 0.14, color: '#ff8a5b' },
+  hammer: { name: '锤子', key: 1, max: 1, recharge: 0.3, color: '#ff8a5b' },
   bomb: { name: '炸弹', key: 2, max: 3, recharge: 4, color: '#6c7bff' },
   meteor: { name: '陨石', key: 3, max: 1, recharge: 15, color: '#ffa51f' },
 };
@@ -646,7 +647,7 @@ function updateHammers(dt) {
       const p = h.hit.point;
       tough = 0;
       const cnt = blast(p.clone().addScaledVector(h.hit.normal, -0.4), 1.3, 7, 1, 1, 0);
-      if (tough && !cnt) { sfx.clank(); banner('承重柱太硬了，用炸弹！'); }
+      if (tough && !cnt) { sfx.clank(); if (!toughTold) { toughTold = true; banner('柱子很硬：多敲几下，或者用炸弹更快'); } }
       dust(p, 3 + Math.min(5, cnt), 2.5, 0.8);
       shake(0.25); hitStop(cnt ? 0.05 : 0.03); sfx.thud(); if (cnt) sfx.crumble(cnt * 2);
     }
