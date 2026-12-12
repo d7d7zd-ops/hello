@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>拆拆小镇 · 精简版</title>
-<meta name="claude:search" content="A stripped-down 3D voxel demolition toy built with three.js: free tools with recharge (hammer, bomb, meteor), chunky blocks, cracks that show weak points, whole sections that topple and shatter on impact, hit-stop and slow motion. Bring each building down in as few moves as possible for three stars. A stress-relief smashing prototype.">
+<meta name="claude:search" content="A 3D voxel demolition puzzle built with three.js. Work along a level map through a sunny modern town and a cherry-blossom old city, toppling chunky block buildings that stand on pillars, some reinforced or with a steel core, using a free hammer, recharging bombs and a meteor. Whole buildings tip over and shatter; fewer moves earn up to three stars. A stress-relief smashing game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -29,7 +29,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#a6d0ee;font-family:"F
 #hud .par{margin:2px 0 0;font-size:12px;color:#b07a00}
 .bar{height:12px;border-radius:7px;background:#f0e6d8;margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffc94a,#ff6a5c);transition:width .2s}
-#back{position:fixed;right:16px;top:16px;height:44px;padding:0 16px;display:flex;align-items:center;text-decoration:none}
+#tr{position:fixed;right:16px;top:16px;display:flex;gap:10px}
+#tr .key{height:44px;padding:0 16px;display:flex;align-items:center;text-decoration:none}
+#mapBtn{background:#45394a;color:#fff;--kd:#2a2230}
 #dock{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:12px;padding:10px 12px 14px}
 .tool{position:relative;overflow:hidden;width:96px;height:80px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:16px}
 .tool kbd{position:absolute;top:5px;right:8px;font:600 11px "Fredoka",sans-serif;color:var(--sub)}
@@ -59,6 +61,39 @@ html,body{margin:0;height:100%;overflow:hidden;background:#a6d0ee;font-family:"F
 #next{margin-top:12px;width:100%;height:52px;background:var(--acc);color:#fff;--kd:#d14a3e;font-size:17px}
 #hint{position:fixed;left:16px;bottom:22px;padding:10px 14px;font-size:13px;color:var(--sub);max-width:230px;line-height:1.6;border-radius:16px}
 #hint b{color:var(--ink)}
+#done .btns{display:flex;gap:10px;margin-top:14px}
+#done .btns .key{flex:1;height:46px}
+#next{margin-top:10px}
+#map{position:fixed;inset:0;overflow-y:auto;padding:24px max(4vw,16px) 40px;background:rgba(251,246,238,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s;z-index:8;touch-action:pan-y}
+#map.show{opacity:1;pointer-events:auto}
+.mhead{max-width:1000px;margin:0 auto 18px;display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.mhead h1{margin:0;font-size:44px;line-height:1.05}
+.mhead p{margin:6px 0 0;color:var(--sub)}
+.mstat{display:flex;gap:16px;align-items:center;font-size:15px;color:var(--sub)}
+.mstat b{color:var(--ink);font-size:20px}
+#continue{height:50px;padding:0 28px;background:var(--acc);color:#fff;--kd:#d14a3e;font-size:17px}
+.country{max-width:1000px;margin:0 auto 22px;padding:18px 20px 22px;border-radius:24px;background:linear-gradient(135deg,var(--s1),var(--s2));box-shadow:0 6px 0 rgba(90,64,40,.12),0 16px 32px rgba(90,64,40,.12)}
+.country header{display:flex;justify-content:space-between;align-items:baseline;color:var(--ink)}
+.country h2{margin:0;font-size:26px}
+.country.locked{filter:grayscale(.8);opacity:.75}
+.lockmsg{margin:6px 0 0;color:var(--ink);font-weight:600}
+.path{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;position:relative}
+.path::before{content:'';position:absolute;left:8%;right:8%;top:38px;border-top:4px dashed rgba(255,255,255,.7)}
+.path li{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.path li:nth-child(even){transform:translateY(22px)}
+.node{width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:#fffaf2;color:var(--ink);font:700 26px "Fredoka",sans-serif;cursor:pointer;box-shadow:0 5px 0 rgba(69,57,74,.25);transition:transform .12s}
+.node:hover{transform:translateY(-3px)}
+.node:active{transform:translateY(3px)}
+.node:disabled{background:#d8d0c4;color:#a89c8c;cursor:not-allowed}
+.done .node{background:#ffc94a;color:#5a3a10}
+.now .node{background:var(--acc);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 5px 0 rgba(69,57,74,.25),0 0 0 10px rgba(255,255,255,.35)}}
+.path b{font-size:14px;color:var(--ink);background:rgba(255,250,242,.75);padding:1px 8px;border-radius:999px}
+.st{display:flex;gap:2px}
+.st i{width:16px;height:16px;background:rgba(69,57,74,.18);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.st i.on{background:#ffd34d}
+@media (max-width:760px){.path{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:26px}.path::before{display:none}.path li:nth-child(even){transform:none}.mhead h1{font-size:32px}.node{width:62px;height:62px;font-size:22px}}
+@media (prefers-reduced-motion:reduce){.now .node{animation:none}}
 @media (max-width:760px){#hint{display:none}#hud{width:180px;left:10px;top:10px}.tool{width:84px}#chain{font-size:40px}}
 @media (prefers-reduced-motion:reduce){.key,.bar i,#chain{transition:none}}
 </style>
@@ -74,7 +109,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#a6d0ee;font-family:"F
   <p class="par" id="par"></p>
   <div class="row"><span>金币</span><b class="c" id="coins">0</b></div>
 </div>
-<a id="back" class="key" href="./index.html">完整版</a>
+<div id="tr"><button id="mapBtn" class="key">地图</button><a id="back" class="key" href="./index.html">完整版</a></div>
 <div id="dock" class="card"></div>
 <div id="chain"></div>
 <div id="banner"></div>
@@ -84,8 +119,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#a6d0ee;font-family:"F
   <div class="stars" id="dStars"></div>
   <p id="dInfo"></p>
   <p id="dTip"></p>
+  <div class="btns"><button id="again" class="key">重玩</button><button id="toMap" class="key">地图</button></div>
   <button id="next" class="key">下一栋</button>
 </div></div>
+<section id="map" aria-label="关卡地图">
+  <div class="mhead">
+    <div><h1>拆拆小镇</h1><p>一栋一栋拆过去，出手越少星越多。</p></div>
+    <div class="mstat"><span>★ <b id="mStars">0</b></span><span>金币 <b id="mCoins">0</b></span><button id="continue" class="key">继续</button></div>
+  </div>
+  <div id="countries"></div>
+</section>
 <script type="module" src="./js/lite.js"></script>
 </body>
 </html>

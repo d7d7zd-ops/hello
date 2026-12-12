@@ -89,31 +89,52 @@ const matteMat = patch(new THREE.MeshStandardMaterial({ roughness: 0.8 }));
 const glassMat = patch(new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.15, envMapIntensity: 3 }));
 const terrainMat = patch(new THREE.MeshStandardMaterial({ roughness: 0.9 }), false);
 
-/* ---------------- island ---------------- */
+/* ---------------- island (top tiles recoloured per country) ---------------- */
+let islandMesh = null;
+const topTiles = [];   // [instance index, 'grass' | 'plaza' | 'rim']
 {
   const tiles = [];
-  const greens = ['#93d46e', '#8acb67', '#9edb79', '#86c866'];
   for (let i = -ISLAND_R; i <= ISLAND_R; i++) for (let k = -ISLAND_R; k <= ISLAND_R; k++) {
     const d = Math.hypot(i, k);
     if (d > ISLAND_R - 0.3) continue;
-    const c = d < 9 ? ((i + k) & 1 ? '#ece6dc' : '#e2dbcf') : pick(greens);
-    tiles.push([i, -0.5, k, 1, new THREE.Color(c).offsetHSL(0, 0, rand(-0.015, 0.015))]);
-    if (d > ISLAND_R - 1.6 && Math.random() < 0.6) tiles.push([i, -1.5, k, 1, new THREE.Color(pick(greens)).multiplyScalar(0.9)]);
+    topTiles.push([tiles.length, d < 9 ? 'plaza' : 'grass', (i + k) & 1]);
+    tiles.push([i, -0.5, k, 1, new THREE.Color('#93d46e')]);
+    if (d > ISLAND_R - 1.6 && Math.random() < 0.6) { topTiles.push([tiles.length, 'rim', 0]); tiles.push([i, -1.5, k, 1, new THREE.Color('#86c866')]); }
   }
   for (let L = 0; L < 12; L++) {
     const r0 = (ISLAND_R - 0.6) * (1 - Math.pow(L / 12, 1.5)), r1 = (ISLAND_R - 0.6) * (1 - Math.pow((L + 1) / 12, 1.5));
     const R = Math.ceil(r0);
-    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
-      const d = Math.hypot(a, b) + rand(-0.4, 0.4);
+    for (let a2 = -R; a2 <= R; a2++) for (let b2 = -R; b2 <= R; b2++) {
+      const d = Math.hypot(a2, b2) + rand(-0.4, 0.4);
       if (d > r0 || d < r1 - 1.5) continue;
-      tiles.push([a, -1.5 - L * 1.5, b, 1.5, new THREE.Color(pick(L < 3 ? ['#d99d74', '#cf946c'] : ['#a88d80', '#9d8378', '#b39283'])).offsetHSL(0, 0, rand(-0.02, 0.02))]);
+      tiles.push([a2, -1.5 - L * 1.5, b2, 1.5, new THREE.Color(pick(L < 3 ? ['#d99d74', '#cf946c'] : ['#a88d80', '#9d8378', '#b39283'])).offsetHSL(0, 0, rand(-0.02, 0.02))]);
     }
   }
-  const im = new THREE.InstancedMesh(blockGeo, terrainMat, tiles.length);
+  islandMesh = new THREE.InstancedMesh(blockGeo, terrainMat, tiles.length);
   const m4 = new THREE.Matrix4();
-  tiles.forEach(([x, y, z, s, c], n) => { m4.makeScale(s, s, s).setPosition(x, y, z); im.setMatrixAt(n, m4); im.setColorAt(n, c); });
-  im.receiveShadow = true;
-  scene.add(im);
+  tiles.forEach(([x, y, z, sc, c], n) => { m4.makeScale(sc, sc, sc).setPosition(x, y, z); islandMesh.setMatrixAt(n, m4); islandMesh.setColorAt(n, c); });
+  islandMesh.receiveShadow = true;
+  scene.add(islandMesh);
+}
+const THEMES = {
+  town: { name: '晴空小镇', sky: ['#62a8e2', '#a6d0ee', '#e6eff2', '#fbe2c6'], fog: '#eef0ec', sun: '#ffe1b3', grass: ['#93d46e', '#8acb67', '#9edb79', '#86c866'], plaza: ['#ece6dc', '#e2dbcf'], petals: null },
+  old: { name: '樱花古城', sky: ['#6f7fcf', '#d9a9c4', '#ffd6bd', '#ffc2a6'], fog: '#f3d9cc', sun: '#ffc58f', grass: ['#a3cf7a', '#97c46e', '#acd685'], plaza: ['#ddd3c4', '#cfc4b2'], petals: ['#ffc1d6', '#ffd6e4', '#fff3f6'] },
+};
+let theme = null;
+function applyTheme(key) {
+  if (theme === key) return;
+  theme = key;
+  const T = THEMES[key], c = new THREE.Color();
+  ['top', 'mid', 'hor', 'bot'].forEach((u, n) => skyMat.uniforms[u].value.set(T.sky[n]));
+  scene.fog.color.set(T.fog); sun.color.set(T.sun);
+  for (const [n, kind, odd] of topTiles) {
+    if (kind === 'plaza') c.set(T.plaza[odd]);
+    else if (T.petals && Math.random() < 0.08) c.set(pick(T.petals));
+    else c.set(pick(T.grass));
+    if (kind === 'rim') c.multiplyScalar(0.9);
+    islandMesh.setColorAt(n, c.offsetHSL(0, 0, rand(-0.015, 0.015)));
+  }
+  islandMesh.instanceColor.needsUpdate = true;
 }
 // voxel clouds under and far around the island
 const clouds = [];
@@ -133,12 +154,20 @@ const clouds = [];
   }
 }
 
-/* ---------------- buildings (chunky, built for big blocks) ---------------- */
+/* ---------------- buildings: parametric, driven by the level list ---------------- */
 const GLASS = { c: '#9fcdf2', glass: true, hp: 1 };
-// hit points: glass 1 · walls 2 · load-bearing columns 4 · steel core 10
-const PILLAR = c => ({ c, hp: 4, pillar: true });
+// hit points: glass 1 · walls 2 · load-bearing columns 4 (reinforced 8) · steel core 10
+const PILLAR = (c, hp = 4) => ({ c, hp, pillar: true });
 const CORE = { c: '#7d8799', hp: 10, pillar: true, steel: true };
-function genBuilding(kind) {
+const PALS = {
+  cream: { wall: '#f3ebdf', trim: '#ff6a5c', pillar: '#a99f92' },
+  pink: { wall: '#f4dcd8', trim: '#e85a6a', pillar: '#9c948a' },
+  terra: { wall: '#dcae96', trim: '#fffaf3', pillar: '#a97a66' },
+  blue: { wall: '#dfe6ea', trim: '#3d8fd1', pillar: '#8b93a0' },
+  gold: { wall: '#ece3d2', trim: '#e3b04b', pillar: '#9c948a' },
+  wood: { wall: '#b8734a', trim: '#3c5a78', pillar: '#7a4a30', win: '#f3d48a' },
+};
+function genBuilding(def) {
   const out = new Map();
   const put = (i, j, k, spec) => { const key = i + ',' + j + ',' + k; if (!out.has(key)) out.set(key, [i, j, k, spec]); };
   const shell = (x0, y0, z0, w, h, d, wall, opt = {}) => {
@@ -158,48 +187,67 @@ function genBuilding(kind) {
     for (let l = 0; hw - l >= 0 && hd - l >= 0; l++)
       for (let a = -(hw - l); a <= hw - l; a++) for (let b = -(hd - l); b <= hd - l; b++) put(cx + a, y0 + l, cz + b, l % 2 && col2 ? col2 : col);
   };
-  // every building stands on a pillared ground floor (fragile glass in between) with a slab on top:
-  // knock out the columns on one side and everything above tips over
-  const lobby = (x0, z0, w, d, pillarAt, col) => {
+  // pillar layouts on the ground floor (2-thick columns)
+  const pattern = (w, d, pat) => (a, b) => {
+    const sA = a <= 1 || a >= w - 2, sB = b <= 1 || b >= d - 2;
+    if (sA && sB) return true;
+    if (pat === 'corners') return false;
+    if (pat === 'mid') return (Math.abs(a - (w - 1) / 2) < 1 && sB) || (Math.abs(b - (d - 1) / 2) < 1 && sA);
+    if (pat === 'grid') return (a % 4 <= 1 && sB) || (b % 4 <= 1 && sA);
+    return (a % 3 <= 1 && sB) || (b % 3 <= 1 && sA);   // dense
+  };
+  // ground floor: columns with fragile glass between, then a solid slab
+  const lobby = (w, d, pat, pillarC, slabC = '#cfc4b4') => {
+    const x0 = -Math.floor(w / 2), z0 = -Math.floor(d / 2), at = pattern(w, d, pat);
     for (let j = 0; j < 3; j++) for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) {
       const edge = a === 0 || a === w - 1 || b === 0 || b === d - 1;
-      if (pillarAt(a, b)) put(x0 + a, j, z0 + b, col);
+      if (at(a, b)) put(x0 + a, j, z0 + b, def.reinforce && b >= d - 2 ? PILLAR('#6f6a66', 8) : PILLAR(pillarC));
       else if (edge) put(x0 + a, j, z0 + b, GLASS);
     }
-    for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) put(x0 + a, 3, z0 + b, '#cfc4b4');
+    for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) put(x0 + a, 3, z0 + b, slabC);
+    return [x0, z0];
   };
-  const corner2 = (w, d) => (a, b) => (a <= 1 || a >= w - 2) && (b <= 1 || b >= d - 2);
-  let slab = 3;
-  if (kind === 'tower') {
-    const wall = pick(['#e9dfcf', '#f1e4d4', '#dfe6ea']), trim = pick(['#ff6a5c', '#2bb3a3', '#e3b04b']);
-    lobby(-4, -4, 9, 9, (a, b) => corner2(9, 9)(a, b) || ((a === 4) && (b <= 1 || b >= 7)) || ((b === 4) && (a <= 1 || a >= 7)), PILLAR('#9c948a'));
-    shell(-4, 4, -4, 9, 21, 9, wall, { pillar: '#cfc4b4', trim, fe: 4 });
-    roof(0, 25, 0, 3, 3, trim);
-    for (let j = 29; j < 34; j++) put(0, j, 0, '#fffaf3');
-  } else if (kind === 'pagoda') {
-    const wall = '#c2412f', roofC = pick(['#2f6f6a', '#3c5a78', '#4c8f5e']);
-    lobby(-5, -5, 11, 11, (a, b) => corner2(11, 11)(a, b) || (a === 5 && (b <= 1 || b >= 9)) || (b === 5 && (a <= 1 || a >= 9)), PILLAR('#8f2f24'));
-    for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) put(a, 4, b, roofC);
-    let hs = 4, y = 5;
-    for (let t = 0; t < 4; t++) {
-      shell(-hs, y, -hs, hs * 2 + 1, 3, hs * 2 + 1, wall, { win: '#f3d48a', fe: 3, inner: '#8a5a3a' });
+  const core = (top) => { for (let j = 0; j < top; j++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) put(a, j, b, CORE); };
+  const P = PALS[def.pal || 'cream'];
+  const pagodaTiers = (size, tiers, wall, roofC, win, y) => {
+    let hs = size;
+    for (let t = 0; t < tiers; t++) {
+      shell(-hs, y, -hs, hs * 2 + 1, 3, hs * 2 + 1, wall, { win, fe: 3, inner: '#8a5a3a' });
       y += 3;
       for (let a = -hs - 1; a <= hs + 1; a++) for (let b = -hs - 1; b <= hs + 1; b++) put(a, y, b, roofC);
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(a * (hs + 1), y + 1, b * (hs + 1), '#e8b64a');
-      y += 1; hs -= 1;
+      y += 1; hs = Math.max(1, hs - 1);
     }
+    return y;
+  };
+  if (def.core) core(def.kind === 'pagoda' ? 16 : 12);
+  if (def.kind === 'tower') {
+    const [x0, z0] = lobby(def.w, def.d, def.pat, P.pillar);
+    shell(x0, 4, z0, def.w, def.h, def.d, P.wall, { pillar: '#cfc4b4', trim: P.trim, fe: 4, win: P.win });
+    roof(0, 4 + def.h, 0, Math.floor(def.w / 2) - 1, Math.floor(def.d / 2) - 1, P.trim);
+    if (def.h >= 18) for (let j = 0; j < 5; j++) put(0, 4 + def.h + Math.min(def.w, def.d) / 2 - 1 + j, 0, '#fffaf3');
+  } else if (def.kind === 'pagoda') {
+    const L = def.size + 1, roofC = pick(['#2f6f6a', '#3c5a78', '#4c8f5e']);
+    lobby(L * 2 + 1, L * 2 + 1, def.pat, '#8f2f24', roofC);
+    for (let a = -L - 1; a <= L + 1; a++) for (let b = -L - 1; b <= L + 1; b++) put(a, 4, b, roofC);
+    const y = pagodaTiers(def.size, def.tiers, '#c2412f', roofC, '#f3d48a', 5);
     for (let j = 0; j < 4; j++) put(0, y + j, 0, '#e8b64a');
-  } else if (kind === 'apartment') {
-    const wall = pick(['#f3ebdf', '#dcae96', '#e3ddd5']);
-    lobby(-7, -3, 15, 7, (a, b) => (a % 4 <= 1 || a === 14) && (b <= 1 || b >= 5), PILLAR('#a97a66'));
-    shell(-7, 4, -3, 15, 12, 7, wall, { pillar: '#c99580', trim: '#fffaf3', fe: 3 });
-    shell(-3, 16, -2, 7, 6, 5, wall, { trim: '#ff6a5c', fe: 3 });
-    for (let a = -6; a <= 6; a += 3) for (let j = 5; j < 16; j += 3) put(a, j, -4, '#fffaf3');
-  } else {
-    // lighthouse on six stone legs
+  } else if (def.kind === 'hall') {
+    const [x0, z0] = lobby(def.w, def.d, def.pat, '#8f2f24');
+    shell(x0, 4, z0, def.w, def.h, def.d, '#c2412f', { win: '#f3d48a', fe: 3, inner: '#8a5a3a' });
+    roof(0, 4 + def.h, 0, Math.floor(def.w / 2) + 1, Math.floor(def.d / 2) + 1, '#3c5a78', '#2f4a66');
+    put(-Math.floor(def.w / 2) + 2, 4 + def.h + Math.floor(def.d / 2) + 1, 0, '#e8b64a'); put(Math.floor(def.w / 2) - 2, 4 + def.h + Math.floor(def.d / 2) + 1, 0, '#e8b64a');
+  } else if (def.kind === 'castle') {
+    const [x0, z0] = lobby(def.w, def.d, def.pat, '#8c887f', '#9e9a92');
+    const half = Math.floor(def.w / 2) - 1;
+    for (let j = 4; j < 7; j++) for (let a = -half; a <= half; a++) for (let b = -half; b <= half; b++)
+      if (Math.max(Math.abs(a), Math.abs(b)) >= half - 1 || j === 6) put(a, j, b, pick(['#9e9a92', '#8c887f', '#a8a49b']));
+    const y = pagodaTiers(half - 2, 3, '#f6f2ea', '#4a5160', '#3b3f4a', 7);
+    roof(0, y, 0, 2, 1, '#4a5160');
+  } else if (def.kind === 'lighthouse') {
     for (let j = 0; j < 3; j++) for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
       const d = Math.hypot(a, b), ang = Math.atan2(b, a);
-      if (d <= 1.45) put(a, j, b, CORE);   // steel core through the middle
+      if (d <= 1.45) put(a, j, b, CORE);
       else if (d <= 3.9 && d > 2.2 && Math.abs(((ang + Math.PI) % (Math.PI / 3)) - Math.PI / 6) < 0.32) put(a, j, b, PILLAR('#9c948a'));
       else if (d <= 3.9 && d > 2.9) put(a, j, b, GLASS);
     }
@@ -217,10 +265,27 @@ function genBuilding(kind) {
     }
     put(0, 29, 0, '#f2545b');
   }
-  const PAR = { tower: [4, 7], pagoda: [4, 7], apartment: [6, 10], lighthouse: [5, 8] }[kind];
-  return { list: [...out.values()], slab, par: PAR };
+  return { list: [...out.values()], slab: 3 };
 }
-const KINDS = [['tower', '高塔'], ['pagoda', '宝塔'], ['apartment', '公寓楼'], ['lighthouse', '灯塔']];
+// two countries, six buildings each, getting harder
+const COUNTRIES = [
+  { theme: 'town', levels: [
+    { name: '小公寓', kind: 'tower', w: 7, d: 7, h: 10, pat: 'corners', pal: 'cream' },
+    { name: '高塔', kind: 'tower', w: 9, d: 9, h: 20, pat: 'mid', pal: 'pink' },
+    { name: '长公寓', kind: 'tower', w: 15, d: 7, h: 12, pat: 'grid', pal: 'terra' },
+    { name: '灯塔', kind: 'lighthouse', tip: '中间有钢筋核心，陨石最快' },
+    { name: '加固写字楼', kind: 'tower', w: 11, d: 9, h: 22, pat: 'dense', reinforce: true, pal: 'blue', tip: '深灰色柱子是加固柱，换一侧下手' },
+    { name: '摩天楼', kind: 'tower', w: 11, d: 11, h: 32, pat: 'mid', core: true, pal: 'gold', tip: '钢筋核心 + 一圈柱子' },
+  ] },
+  { theme: 'old', levels: [
+    { name: '小宝塔', kind: 'pagoda', size: 3, tiers: 3, pat: 'corners' },
+    { name: '钟楼', kind: 'tower', w: 7, d: 7, h: 20, pat: 'corners', core: true, pal: 'wood', tip: '细高，但有钢筋核心' },
+    { name: '大殿', kind: 'hall', w: 15, d: 9, h: 6, pat: 'grid', tip: '屋顶很重，柱子很多' },
+    { name: '五重塔', kind: 'pagoda', size: 5, tiers: 5, pat: 'mid' },
+    { name: '天守阁', kind: 'castle', w: 13, d: 13, pat: 'dense', reinforce: true, tip: '一侧是加固石柱' },
+    { name: '九重塔', kind: 'pagoda', size: 6, tiers: 7, pat: 'dense', core: true, tip: '终极：密柱加钢筋核心' },
+  ] },
+];
 
 /* ---------------- static blocks ---------------- */
 let BI = [], BJ = [], BK = [], BC = [], BG = [], DMG = [], HP = [], HP0 = [], PAR = [4, 7], NB = 0, alive = new Uint8Array(0), BX = new Int32Array(0);
@@ -229,6 +294,47 @@ let meshes = [null, null];
 const building = new THREE.Group();      // wobbles when hit
 scene.add(building);
 const CRACK = new THREE.Color('#4a3a33');
+// 3-star target: for each side, knock out column groups nearest that side first until the building
+// would fall (same rule as stabilityCheck); the cheapest side is the bomb count, plus one for clean-up
+function estimatePar() {
+  const cells = [];
+  let cx = 0, cz = 0;
+  for (let b = 0; b < NB; b++) { cx += BI[b]; cz += BK[b]; if (BJ[b] === 0 && BG[b] === 0) cells.push(b); }
+  cx /= NB; cz /= NB;
+  const gid = new Map(), groups = [];
+  for (const b0 of cells) {
+    if (gid.has(b0)) continue;
+    const g = { cells: [b0], cost: 1 }; gid.set(b0, g);
+    for (let h = 0; h < g.cells.length; h++) {
+      const b = g.cells[h];
+      for (const [a, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const id = inGrid(BI[b] + a, 0, BK[b] + e) && grid[gidx(BI[b] + a, 0, BK[b] + e)];
+        if (id && BG[id - 1] === 0 && !gid.has(id - 1)) { gid.set(id - 1, g); g.cells.push(id - 1); }
+      }
+    }
+    g.x = g.cells.reduce((s2, b) => s2 + BI[b], 0) / g.cells.length;
+    g.z = g.cells.reduce((s2, b) => s2 + BK[b], 0) / g.cells.length;
+    if (g.cells.some(b => HP0[b] >= 8)) g.cost = 2;   // reinforced columns and the steel core take more
+    groups.push(g);
+  }
+  let best = 99;
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const order = [...groups].sort((p, q) => (q.x * dx + q.z * dz) - (p.x * dx + p.z * dz));
+    const gone = new Set();
+    let cost = 0;
+    for (const g of order) {
+      gone.add(g); cost += g.cost;
+      let n = 0, minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+      for (const b of cells) if (!gone.has(gid.get(b))) { n++; minX = Math.min(minX, BI[b]); maxX = Math.max(maxX, BI[b]); minZ = Math.min(minZ, BK[b]); maxZ = Math.max(maxZ, BK[b]); }
+      const outside = !n || cx < minX + 0.75 || cx > maxX - 0.75 || cz < minZ + 0.75 || cz > maxZ - 0.75;
+      if (outside || n < CONTACT0 * 0.55) break;
+    }
+    best = Math.min(best, cost);
+  }
+  // steel cores and reinforced columns are harder to aim at: one extra move of slack
+  const tough = groups.some(g => g.cost > 1) ? 1 : 0;
+  return [best + 1 + tough, best + 4 + tough];
+}
 function setBlock(b, s) {
   const m = meshes[BG[b]], A = m.instanceMatrix.array, o = BX[b] * 16;
   A.fill(0, o, o + 16); A[o] = A[o + 5] = A[o + 10] = s; A[o + 15] = 1;
@@ -240,11 +346,11 @@ function tintBlock(b) {
   meshes[BG[b]].setColorAt(BX[b], c);
   meshes[BG[b]].instanceColor.needsUpdate = true;
 }
-function loadBuilding(kind) {
+function loadBuilding(def) {
   grid.fill(0);
   for (const m of meshes) if (m) { building.remove(m); m.dispose(); }
-  const gen = genBuilding(kind), list = gen.list;
-  SLAB = gen.slab; PAR = gen.par;
+  const gen = genBuilding(def), list = gen.list;
+  SLAB = gen.slab;
   BI = []; BJ = []; BK = []; BC = []; BG = []; DMG = []; HP = []; HP0 = [];
   for (const [i, j, k, spec] of list) {
     const obj = typeof spec === 'object', glass = obj && spec.glass, hp = obj ? spec.hp : 2;
@@ -254,6 +360,7 @@ function loadBuilding(kind) {
   }
   NB = BI.length; total = left = NB;
   CONTACT0 = 0; for (let b = 0; b < NB; b++) if (BJ[b] === 0 && BG[b] === 0) CONTACT0++;
+  PAR = estimatePar();
   alive = new Uint8Array(NB).fill(1); BX = new Int32Array(NB);
   const counts = [0, 0];
   for (let b = 0; b < NB; b++) BX[b] = counts[BG[b]]++;
@@ -600,7 +707,7 @@ function endChain() {
   if (chain >= 20) {
     const mult = 1 + Math.floor(Math.sqrt(chain / 25));
     const gain = chain * mult;
-    coins += gain;
+    coins += gain; saveProg();
     flyText(`+${gain.toLocaleString()} ${mult > 1 ? `（连锁 ×${mult}）` : ''}`);
     if (mult >= 3) sfx.chime(); else sfx.coin();
   }
@@ -784,7 +891,7 @@ const pointers = new Set();
 function setMouse(e) { mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); hasMouse = true; }
 canvas.addEventListener('pointerdown', e => {
   pointers.add(e.pointerId); sfx.init();
-  if (e.button !== 0 || pointers.size > 1 || done) return;
+  if (e.button !== 0 || pointers.size > 1 || done || mapOpen) return;
   setMouse(e);
   raycaster.setFromCamera(mouse, camera);
   const hit = raycast(raycaster.ray);
@@ -798,36 +905,90 @@ addEventListener('pointercancel', e => pointers.delete(e.pointerId));
 addEventListener('keydown', e => { const t = Object.keys(TOOLS).find(k => String(TOOLS[k].key) === e.key); if (t) setTool(t); });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-/* ---------------- level flow ---------------- */
-let kindIdx = 0, round = 1;
-function nextBuilding() {
-  $('done').classList.remove('show');
+/* ---------------- progress, map and level flow ---------------- */
+const prog = { stars: {}, coins: 0 };
+try { Object.assign(prog, JSON.parse(localStorage.getItem('cczz-lite') || '{}')); } catch (e) { /* no storage */ }
+coins = prog.coins || 0;
+const saveProg = () => { prog.coins = coins; try { localStorage.setItem('cczz-lite', JSON.stringify(prog)); } catch (e) { /* ignore */ } };
+const lid = (c, i) => COUNTRIES[c].theme + '-' + i;
+const starsOf = (c, i) => prog.stars[lid(c, i)] || 0;
+const isOpen = (c, i) => (c === 0 && i === 0) || (i > 0 ? starsOf(c, i - 1) > 0 : starsOf(c - 1, COUNTRIES[c - 1].levels.length - 1) > 0);
+let cur = null, mapOpen = false;
+function startLevel(c, i) {
+  cur = { c, i };
+  mapOpen = false; $('map').classList.remove('show'); $('done').classList.remove('show');
   done = false;
   for (const ch of chunks) shatter(ch);
   chunks.length = 0;
   for (const d of deb) d.life = Math.min(d.life, rand(0, 0.5));
-  const [kind, name] = KINDS[kindIdx % KINDS.length];
-  kindIdx++;
-  loadBuilding(kind);
-  hits = 0; best = 0;
-  $('bname').textContent = `第 ${round} 栋 · ${name}`;
+  applyTheme(COUNTRIES[c].theme);
+  const def = COUNTRIES[c].levels[i];
+  loadBuilding(def);
+  hits = 0; best = 0; endT = 0;
+  $('bname').textContent = `${THEMES[COUNTRIES[c].theme].name} ${i + 1}/${COUNTRIES[c].levels.length} · ${def.name}`;
   $('par').textContent = `${PAR[0]} 次内 ★★★ · ${PAR[1]} 次内 ★★`;
-  round++;
-  // rise-in animation
+  if (def.tip) setTimeout(() => banner(def.tip), 700);
   building.position.y = -30; riseT = 0;
+  sfx.init();
 }
 let riseT = 1, endT = 0;
-$('next').addEventListener('click', () => { sfx.init(); sfx.click(); nextBuilding(); });
 function finish() {
   done = true;
   const pct = Math.round((1 - left / total) * 100);
   const stars = hits <= PAR[0] ? 3 : hits <= PAR[1] ? 2 : 1;
+  const id = lid(cur.c, cur.i), was = prog.stars[id] || 0;
+  prog.stars[id] = Math.max(was, stars);
+  saveProg();
   $('dStars').innerHTML = [0, 1, 2].map(i => `<i class="${i < stars ? 'on' : ''}"></i>`).join('');
   $('dInfo').innerHTML = `拆除 <b>${pct}%</b> · 出手 <b>${hits}</b> 次 · 最大连锁 <b>${best}</b> 块`;
-  $('dTip').textContent = stars === 3 ? '完美！找准承重柱，一下推倒整栋楼。' : `${PAR[0]} 次内拆完能拿 3 星：先看清哪一侧柱子最少，集中炸那一侧`;
+  $('dTip').textContent = stars === 3 ? (was < 3 ? '完美！找准承重柱，一下推倒整栋楼。' : '又是 3 星！') : `${PAR[0]} 次内拆完能拿 3 星：先看清哪一侧柱子最少，集中炸那一侧`;
+  const nx = nextOf(cur.c, cur.i);
+  $('next').textContent = nx ? (nx.c !== cur.c ? `解锁「${THEMES[COUNTRIES[nx.c].theme].name}」！` : '下一栋') : '回地图';
   $('done').classList.add('show');
   sfx.chime();
 }
+function nextOf(c, i) {
+  if (i + 1 < COUNTRIES[c].levels.length) return { c, i: i + 1 };
+  if (c + 1 < COUNTRIES.length) return { c: c + 1, i: 0 };
+  return null;
+}
+$('next').addEventListener('click', () => { sfx.init(); sfx.click(); const nx = nextOf(cur.c, cur.i); if (nx) startLevel(nx.c, nx.i); else openMap(); });
+$('again').addEventListener('click', () => { sfx.init(); sfx.click(); startLevel(cur.c, cur.i); });
+$('toMap').addEventListener('click', () => { sfx.init(); sfx.click(); openMap(); });
+$('mapBtn').addEventListener('click', () => { sfx.init(); sfx.click(); openMap(); });
+function openMap() {
+  mapOpen = true; done = true;
+  $('done').classList.remove('show');
+  const total3 = COUNTRIES.reduce((s2, C) => s2 + C.levels.length * 3, 0);
+  const got = Object.values(prog.stars).reduce((s2, v) => s2 + v, 0);
+  $('mStars').textContent = `${got} / ${total3}`;
+  $('mCoins').textContent = coins.toLocaleString();
+  $('countries').innerHTML = COUNTRIES.map((C, c) => {
+    const T = THEMES[C.theme], open = isOpen(c, 0);
+    const sum = C.levels.reduce((s2, _, i) => s2 + starsOf(c, i), 0);
+    return `<section class="country ${open ? '' : 'locked'}" style="--s1:${T.sky[1]};--s2:${T.sky[3]}">
+      <header><h2>${T.name}</h2><span>★ ${sum} / ${C.levels.length * 3}</span></header>
+      ${open ? '' : `<p class="lockmsg">拆完「${THEMES[COUNTRIES[c - 1].theme].name}」最后一栋解锁</p>`}
+      <ol class="path">${C.levels.map((L, i) => {
+        const st = starsOf(c, i), ok = isOpen(c, i), now = ok && !st;
+        return `<li class="${ok ? '' : 'lock'} ${now ? 'now' : ''} ${st ? 'done' : ''}">
+          <button class="node" data-c="${c}" data-i="${i}" ${ok ? '' : 'disabled'}>${i + 1}</button>
+          <b>${L.name}</b><span class="st">${[0, 1, 2].map(k => `<i class="${k < st ? 'on' : ''}"></i>`).join('')}</span></li>`;
+      }).join('')}</ol></section>`;
+  }).join('');
+  $('map').classList.add('show');
+}
+$('countries').addEventListener('click', e => {
+  const b = e.target.closest('.node');
+  if (!b || b.disabled) return;
+  sfx.init(); sfx.click();
+  startLevel(+b.dataset.c, +b.dataset.i);
+});
+$('continue').addEventListener('click', () => {
+  sfx.init(); sfx.click();
+  for (let c = 0; c < COUNTRIES.length; c++) for (let i = 0; i < COUNTRIES[c].levels.length; i++) if (isOpen(c, i) && !starsOf(c, i)) return startLevel(c, i);
+  startLevel(0, 0);
+});
 
 /* ---------------- main loop ---------------- */
 const clock = new THREE.Timer();
@@ -867,6 +1028,7 @@ function frame() {
   wobV += -wob * 90 * real - wobV * 9 * real; wob += wobV * real;
   building.rotation.z = wob; building.rotation.x = wob * 0.6;
   // camera: shake + slight pull-back during slow motion
+  controls.autoRotate = mapOpen; controls.autoRotateSpeed = 0.5;
   controls.update();
   trauma = Math.max(0, trauma - real * 1.8);
   const sh = trauma * trauma * 0.8;
@@ -885,10 +1047,16 @@ function frame() {
   if (bannerT > 0) { bannerT -= real; if (bannerT <= 0) $('banner').classList.remove('show'); }
   requestAnimationFrame(frame);
 }
+window.__start = (c, i) => { startLevel(c, i); return [COUNTRIES[c].levels[i].name, total, CONTACT0, PAR]; };
 window.__sim = n => { for (let k = 0; k < n; k++) step(1 / 60); };
 window.__hit = (t, x, y, z) => { const hit = { point: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(0, 0, 1) }; ({ hammer: useHammer, bomb: useBomb, meteor: useMeteor })[t](hit); };
 window.__stab = () => { let c = 0, all = 0; const pts = []; for (let b = 0; b < NB; b++) { if (!alive[b]) continue; all++; if (BJ[b] === 0 && BG[b] === 0) { c++; pts.push(BI[b] + ',' + BK[b]); } } return { c, all, SLAB, pts: pts.join(' ') }; };
 window.__state = () => ({ left, total, chunks: chunks.length, deb: deb.length, coins, hits });
-nextBuilding();
-riseT = 1; building.position.y = 0;
+// start on the map, with the first building of the latest open country standing behind it
+{
+  let c0 = 0; for (let c = 0; c < COUNTRIES.length; c++) if (isOpen(c, 0)) c0 = c;
+  applyTheme(COUNTRIES[c0].theme);
+  loadBuilding(COUNTRIES[c0].levels[0]);
+}
+openMap();
 frame();
